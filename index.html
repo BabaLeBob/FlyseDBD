@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DBD Lite – 1 tueur contre 4 survivants</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+  <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body>
+  <canvas id="c"></canvas>
+
+  <div id="hud" hidden>
+    <div id="vignette"></div>
+    <div id="hud-tl"><div id="gens"></div><div id="exit"></div></div>
+    <ul id="survivors"></ul>
+    <div id="crosshair" hidden></div>
+    <div id="state"></div>
+    <div id="prompt"></div>
+    <div id="msgs"></div>
+    <div id="lockhint" hidden>
+      <b>Clique pour jouer</b>
+      <small>ZQSD / WASD : bouger · Souris : regarder · E : interagir (maintenir) · Clic gauche : frapper (tueur)</small>
+    </div>
+  </div>
+
+  <section id="screen-menu" class="screen">
+    <div class="card">
+      <h1>DBD <span>Lite</span></h1>
+      <p class="sub">1 tueur · 3-4 survivants · 100 % navigateur</p>
+      <label>Ton pseudo <input id="name" maxlength="14" placeholder="Joueur"></label>
+      <button id="btn-create" class="primary">Créer une partie (je suis l'hôte)</button>
+      <div class="sep">ou</div>
+      <label>Code de la salle <input id="code" maxlength="5" placeholder="ABCDE" autocapitalize="characters"></label>
+      <button id="btn-join">Rejoindre</button>
+      <p class="hint">PC uniquement (clavier + souris). L'hôte doit garder son onglet ouvert.</p>
+    </div>
+  </section>
+
+  <section id="screen-lobby" class="screen" hidden>
+    <div class="card">
+      <h2>Salle d'attente</h2>
+      <p>Code à partager : <strong id="lobby-code" class="code"></strong></p>
+      <ul id="lobby-list"></ul>
+      <div id="host-controls">
+        <label>Qui est le tueur ?
+          <select id="killer-pick">
+            <option value="random">Tirage au sort</option>
+            <option value="host">Moi (l'hôte)</option>
+          </select>
+        </label>
+        <button id="btn-start" class="primary">Lancer la partie</button>
+        <p class="hint">2 joueurs minimum, 5 maximum.</p>
+      </div>
+      <p id="guest-wait" class="hint" hidden>En attente du lancement par l'hôte…</p>
+      <button id="btn-leave">Quitter</button>
+    </div>
+  </section>
+
+  <section id="screen-end" class="screen" hidden>
+    <div class="card">
+      <h2 id="end-title"></h2>
+      <p id="end-text"></p>
+      <button id="btn-back" class="primary">Retour à la salle</button>
+      <p id="end-wait" class="hint" hidden>En attente de l'hôte…</p>
+    </div>
+  </section>
+
+  <div id="toast" hidden></div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
