@@ -3,55 +3,103 @@ import { angLerp } from './util.js';
 
 export const COLORS = [0x4fc3f7, 0x81c784, 0xffd54f, 0xba68c8, 0xff8a65];
 
-// Géométries / matériaux partagés (peu de mémoire, peu de draw calls)
-const G_BODY = new THREE.CylinderGeometry(0.3, 0.3, 1.1, 10);
-const G_HEAD = new THREE.SphereGeometry(0.21, 10, 8);
-const G_NOSE = new THREE.BoxGeometry(0.1, 0.1, 0.3);
-const G_BLADE = new THREE.BoxGeometry(0.07, 0.07, 1.1);
-const M_DARK = new THREE.MeshLambertMaterial({ color: 0x222222 });
-const M_BLADE = new THREE.MeshLambertMaterial({ color: 0xaaaaaa });
+// Géométries partagées
+const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+const GEO = {
+  body: new THREE.CylinderGeometry(0.3, 0.3, 1.1, 10), head: new THREE.SphereGeometry(0.21, 10, 8), nose: box(0.1, 0.1, 0.3),
+  sphere: new THREE.SphereGeometry(1, 10, 8), cyl: new THREE.CylinderGeometry(1, 1, 1, 10),
+};
+const cache = new Map();
+const MAT = (c) => { if (!cache.has(c)) cache.set(c, new THREE.MeshLambertMaterial({ color: c })); return cache.get(c); };
+const BASIC = (c) => new THREE.MeshBasicMaterial({ color: c });
 
 function labelSprite(text) {
   const c = document.createElement('canvas');
   c.width = 256; c.height = 64;
   const ctx = c.getContext('2d');
-  ctx.font = 'bold 34px sans-serif';
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = 'bold 34px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.lineWidth = 6; ctx.strokeStyle = '#000'; ctx.strokeText(text, 128, 32);
   ctx.fillStyle = '#fff'; ctx.fillText(text, 128, 32);
-  const tex = new THREE.CanvasTexture(c);
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
   sp.scale.set(2.2, 0.55, 1);
   return sp;
 }
 
 export class Avatar {
-  constructor(scene, { name, killer, color }) {
-    this.scene = scene;
-    this.group = new THREE.Group();
-    this.rig = new THREE.Group();
-    this.group.add(this.rig);
-    this.mat = new THREE.MeshLambertMaterial({ color: killer ? 0x8e1b1b : color });
-    const body = new THREE.Mesh(G_BODY, this.mat); body.position.y = 0.75;
-    const head = new THREE.Mesh(G_HEAD, this.mat); head.position.y = 1.5;
-    const nose = new THREE.Mesh(G_NOSE, M_DARK); nose.position.set(0, 1.5, -0.22);
-    this.rig.add(body, head, nose);
-    if (killer) {
-      this.rig.scale.setScalar(1.15);
-      const blade = new THREE.Mesh(G_BLADE, M_BLADE); blade.position.set(0.45, 1.0, -0.5);
-      this.rig.add(blade);
+  // opts : { name, killer, color, kt ('slender'|'herobrine'|'freddy'), ghost (illusion) }
+  constructor(scene, { name, killer, color, kt, ghost }) {
+    this.scene = scene; this.kt = kt; this.killer = killer; this.ghost = !!ghost; this.own = [];
+    this.group = new THREE.Group(); this.rig = new THREE.Group(); this.group.add(this.rig);
+    this.parts = new THREE.Group(); this.rig.add(this.parts);
+    this.mat = null; this.eyes = null;
+    let labelY = 2.5;
+    const add = (geo, color, x, y, z, sx = 1, sy = 1, sz = 1, parent = this.parts, basic = false) => {
+      let mat;
+      if (this.ghost) { mat = new THREE.MeshLambertMaterial({ color, transparent: true, opacity: 0.5 }); this.own.push(mat); }
+      else mat = basic ? BASIC(color) : MAT(color);
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z); m.scale.set(sx, sy, sz); parent.add(m);
+      return m;
+    };
+    if (!killer) { // survivant : capsule colorée
+      this.mat = new THREE.MeshLambertMaterial({ color });
+      const body = new THREE.Mesh(GEO.body, this.mat); body.position.y = 0.75;
+      const head = new THREE.Mesh(GEO.head, this.mat); head.position.y = 1.5;
+      const nose = new THREE.Mesh(GEO.nose, MAT(0x222222)); nose.position.set(0, 1.5, -0.22);
+      this.parts.add(body, head, nose);
+      this.piece = new THREE.Mesh(box(0.3, 0.3, 0.3), BASIC(0x4dd0e1)); this.piece.position.y = 2.2; this.piece.visible = false;
+      this.group.add(this.piece);
+    } else if (kt === 'slender') {
+      labelY = 3.0;
+      add(box(0.46, 1.1, 0.26), 0x0b0b0b, 0, 1.35, 0);
+      add(box(0.14, 0.95, 0.14), 0x0b0b0b, -0.1, 0.48, 0); add(box(0.14, 0.95, 0.14), 0x0b0b0b, 0.1, 0.48, 0);
+      add(box(0.07, 1.25, 0.07), 0x0b0b0b, -0.29, 1.2, 0); add(box(0.07, 1.25, 0.07), 0x0b0b0b, 0.29, 1.2, 0);
+      add(box(0.12, 0.6, 0.02), 0xf2f2f2, 0, 1.45, -0.14); add(box(0.05, 0.5, 0.02), 0x111111, 0, 1.4, -0.15);
+      add(GEO.sphere, 0xf0f0f0, 0, 2.15, 0, 0.19, 0.27, 0.19);
+    } else if (kt === 'herobrine') {
+      labelY = 2.5;
+      add(box(0.22, 0.7, 0.22), 0x4a3db0, -0.12, 0.35, 0); add(box(0.22, 0.7, 0.22), 0x4a3db0, 0.12, 0.35, 0);
+      add(box(0.5, 0.7, 0.26), 0x20b2b2, 0, 1.05, 0);
+      add(box(0.2, 0.7, 0.2), 0xb07850, -0.37, 1.05, 0); add(box(0.2, 0.7, 0.2), 0xb07850, 0.37, 1.05, 0);
+      add(box(0.46, 0.46, 0.46), 0xb07850, 0, 1.63, 0); add(box(0.48, 0.1, 0.48), 0x2b1a10, 0, 1.88, 0);
+      this.eyes = new THREE.Group(); this.rig.add(this.eyes);
+      add(box(0.13, 0.07, 0.02), 0xffffff, -0.11, 1.66, -0.24, 1, 1, 1, this.eyes, true);
+      add(box(0.13, 0.07, 0.02), 0xffffff, 0.11, 1.66, -0.24, 1, 1, 1, this.eyes, true);
+    } else { // freddy
+      labelY = 2.5;
+      add(GEO.cyl, 0x6b3f1d, 0, 0.85, 0, 0.36, 0.9, 0.34);
+      add(GEO.sphere, 0x9a6a3a, 0, 0.85, -0.18, 0.26, 0.35, 0.18);
+      add(GEO.sphere, 0x6b3f1d, 0, 1.55, 0, 0.3, 0.3, 0.3);
+      add(GEO.sphere, 0x6b3f1d, -0.24, 1.82, 0, 0.12, 0.12, 0.08); add(GEO.sphere, 0x6b3f1d, 0.24, 1.82, 0, 0.12, 0.12, 0.08);
+      add(GEO.sphere, 0xc9955a, 0, 1.47, -0.22, 0.17, 0.12, 0.12);
+      add(GEO.sphere, 0xffffff, -0.11, 1.62, -0.25, 0.06, 0.06, 0.04); add(GEO.sphere, 0xffffff, 0.11, 1.62, -0.25, 0.06, 0.06, 0.04);
+      add(GEO.cyl, 0x111111, 0, 1.97, 0, 0.14, 0.24, 0.14); add(GEO.cyl, 0x111111, 0, 1.85, 0, 0.21, 0.03, 0.21);
+      add(box(0.22, 0.07, 0.04), 0x111111, 0, 1.22, -0.22);
+      add(box(0.16, 0.7, 0.16), 0x6b3f1d, -0.46, 0.95, 0); add(box(0.16, 0.7, 0.16), 0x6b3f1d, 0.46, 0.95, 0);
+      add(box(0.18, 0.4, 0.18), 0x6b3f1d, -0.16, 0.2, 0); add(box(0.18, 0.4, 0.18), 0x6b3f1d, 0.16, 0.2, 0);
     }
-    this.label = labelSprite(name);
-    this.label.position.y = 2.5;
-    this.group.add(this.label);
+    if (killer) { // visuel de coup
+      const col = kt === 'slender' ? 0x050505 : kt === 'herobrine' ? 0x4dd0e1 : 0x6b3f1d;
+      this.swingMesh = new THREE.Mesh(box(kt === 'slender' ? 0.09 : 0.14, 0.09, 1), BASIC(col));
+      this.swingMesh.visible = false; this.group.add(this.swingMesh);
+    }
+    if (name && !ghost) { this.label = labelSprite(name); this.label.position.y = labelY; this.group.add(this.label); }
     scene.add(this.group);
     this.tx = 0; this.tz = 0; this.tr = 0; this.tRigX = 0; this.tRigY = 0;
-    this.st = 'healthy'; this.hidden = false;
+    this.st = 'healthy'; this.hidden = false; this.swingT = 0;
   }
-  setLabel(v) { this.label.visible = v; }
+  setLabel(v) { if (this.label) this.label.visible = v; }
   setHidden(v) { this.hidden = v; }
+  setPiece(v) { if (this.piece) this.piece.visible = v; }
+  setCloak(v) { if (this.eyes) this.parts.visible = !v; }   // Herobrine : seuls les yeux restent visibles
+  swing(range) {
+    if (!this.swingMesh) return;
+    this.swingMesh.scale.z = range; this.swingMesh.position.set(0, 1.1, -range / 2 - 0.3);
+    this.swingMesh.visible = true; this.swingT = 0.2;
+  }
   setState(st, carried = false) {
     this.st = st;
+    if (!this.mat) return;
     this.mat.emissive.setHex(st === 'injured' || st === 'downed' ? 0x550000 : st === 'hooked' ? 0x990000 : 0);
     this.tRigX = st === 'downed' ? -Math.PI / 2 : 0;
     this.tRigY = st === 'downed' ? (carried ? 1.3 : 0.32) : st === 'hooked' ? 0.6 : 0;
@@ -66,11 +114,12 @@ export class Avatar {
     this.rig.rotation.x += (this.tRigX - this.rig.rotation.x) * k;
     this.rig.position.y += (this.tRigY - this.rig.position.y) * k;
     g.visible = !this.hidden && this.st !== 'dead' && this.st !== 'escaped';
+    if (this.swingT > 0 && (this.swingT -= dt) <= 0) this.swingMesh.visible = false;
   }
   dispose() {
     this.scene.remove(this.group);
-    this.mat.dispose();
-    this.label.material.map.dispose();
-    this.label.material.dispose();
+    if (this.mat) this.mat.dispose();
+    for (const m of this.own) m.dispose();
+    if (this.label) { this.label.material.map.dispose(); this.label.material.dispose(); }
   }
 }

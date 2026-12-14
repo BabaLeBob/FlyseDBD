@@ -2,8 +2,12 @@ import { CFG, MAP } from './config.js';
 import { clamp } from './util.js';
 
 const box = (x, z, w, d) => ({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2 });
-const COLLIDERS = [
+export const COLLIDERS = [
   ...MAP.walls.map(([x, z, w, d]) => box(x, z, w, d)),
+  ...MAP.buildings.map(([x, z, w, d]) => box(x, z, w, d)),
+  ...MAP.crates.map(([x, z]) => box(x, z, 1.2, 1.2)),
+  ...MAP.trees.map(([x, z]) => box(x, z, 0.6, 0.6)),
+  ...MAP.rocks.map(([x, z, k]) => box(x, z, 1 + k * 0.6, 1 + k * 0.6)),
   ...MAP.gens.map(([x, z]) => box(x, z, 1.4, 1.4)),
 ];
 
@@ -17,7 +21,7 @@ export function resolve(p, r) {
       if (d2 > 1e-9) {
         const d = Math.sqrt(d2), push = r - d;
         p.x += (dx / d) * push; p.z += (dz / d) * push;
-      } else { // centre dans la boîte : sortir par le côté le plus proche
+      } else {
         const l = p.x - b.minX, rr = b.maxX - p.x, t = p.z - b.minZ, bt = b.maxZ - p.z;
         const m = Math.min(l, rr, t, bt);
         if (m === l) p.x = b.minX - r; else if (m === rr) p.x = b.maxX + r;
@@ -29,11 +33,21 @@ export function resolve(p, r) {
   p.x = clamp(p.x, -B, B); p.z = clamp(p.z, -B, B);
 }
 
-// Point dans un obstacle (utilisé pour la caméra 3e personne)
+// Point dans un obstacle (ou hors map), avec marge m
 export function blocked(x, z, m = 0) {
   if (Math.abs(x) > CFG.bounds - 0.2 || Math.abs(z) > CFG.bounds - 0.2) return true;
   for (const b of COLLIDERS) {
     if (x > b.minX - m && x < b.maxX + m && z > b.minZ - m && z < b.maxZ + m) return true;
   }
   return false;
+}
+
+// Ligne de vue dégagée entre deux points ?
+export function los(ax, az, bx, bz) {
+  const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / 0.7);
+  for (let i = 1; i < n; i++) {
+    const t = i / n;
+    if (blocked(ax + (bx - ax) * t, az + (bz - az) * t, 0)) return false;
+  }
+  return true;
 }

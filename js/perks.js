@@ -1,0 +1,42 @@
+// Compétences (perks). Les ids sont uniques : la logique est dans sim.js (hôte) et main.js (client).
+export const SURV_MAIN = [
+  { id: 'adrenaline', name: 'Adrénaline', desc: 'Quand les portes s\'ouvrent : soin complet et sprint infini pendant 6 s.' },
+  { id: 'deadhard', name: 'Dur à cuire', desc: 'F : ruée de 4 m, invulnérable 0,5 s (recharge 45 s).' },
+  { id: 'lithe', name: 'Sursaut', desc: 'Quand le tueur te touche : +40 % de vitesse pendant 3 s.' },
+  { id: 'decisive', name: 'Frappe décisive', desc: 'Une fois par partie, F quand le tueur te porte : tu t\'échappes et il est étourdi 3 s.' },
+];
+export const SURV_SUB = [
+  { id: 'selfcare', name: 'Régénération', desc: 'Blessé et pas touché pendant 90 s : tu guéris tout seul.' },
+  { id: 'quickgen', name: 'Mécano', desc: '+25 % d\'efficacité sur les générateurs (skill check et précision).' },
+  { id: 'fleet', name: 'Pied léger', desc: 'Le sprint consomme 35 % d\'endurance en moins et elle revient plus vite.' },
+  { id: 'observer', name: 'Vigilance', desc: 'Tu vois le tueur à travers les murs à moins de 20 m.' },
+  { id: 'bond', name: 'Esprit d\'équipe', desc: 'Tu vois tes coéquipiers à travers les murs à moins de 30 m.' },
+  { id: 'unhooker', name: 'Sauveteur', desc: 'Tu décroches deux fois plus vite.' },
+  { id: 'tough', name: 'Résistant', desc: '+30 s avant de mourir sur le crochet.' },
+  { id: 'lucky', name: 'Chanceux', desc: 'Les zones de réussite des skill checks sont 50 % plus grandes.' },
+];
+export const KILLER_PERKS = [
+  { id: 'tracker', name: 'Pisteur', desc: 'Les survivants qui sprintent laissent des traces rouges (5 s).' },
+  { id: 'surveil', name: 'Surveillance', desc: 'Tu vois la lumière des générateurs déjà entamés.' },
+  { id: 'brute', name: 'Force brute', desc: 'Délai après un coup réussi réduit de 25 %.' },
+  { id: 'frenzy', name: 'Frénésie', desc: '+12 % de vitesse pendant 6 s après avoir accroché un survivant.' },
+  { id: 'cruel', name: 'Cruauté', desc: 'Les survivants accrochés meurent 25 % plus vite.' },
+  { id: 'reveal', name: 'Cri de douleur', desc: 'Un survivant que tu blesses est visible à travers les murs pendant 4 s.' },
+  { id: 'endgame', name: 'Fin de partie', desc: '+6 % de vitesse quand les portes sont ouvertes.' },
+];
+
+const ids = (l) => new Set(l.map((p) => p.id));
+const MAIN = ids(SURV_MAIN), SUB = ids(SURV_SUB), KP = ids(KILLER_PERKS);
+export const KILLER_IDS = ['slender', 'herobrine', 'freddy'];
+
+// Nettoie un équipement reçu du réseau (jamais de confiance) → { kt, kp[], sm, ss[] }
+export function cleanLoadout(lo) {
+  lo = lo && typeof lo === 'object' ? lo : {};
+  const uniq = (arr, ok, max) => [...new Set(Array.isArray(arr) ? arr : [])].filter((x) => ok.has(x)).slice(0, max);
+  return {
+    kt: KILLER_IDS.includes(lo.kt) ? lo.kt : 'slender',
+    kp: uniq(lo.kp, KP, 3),
+    sm: MAIN.has(lo.sm) ? lo.sm : '',
+    ss: uniq(lo.ss, SUB, 3),
+  };
+}

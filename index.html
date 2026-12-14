@@ -13,7 +13,11 @@
 
   <div id="hud" hidden>
     <div id="vignette"></div>
-    <div id="hud-tl"><div id="gens"></div><div id="exit"></div></div>
+    <div id="fear"></div>
+    <div id="hud-tl"><div id="gens"></div><div id="exit"></div><div id="extra"></div></div>
+    <div id="abil"></div>
+    <div id="stam" hidden><div id="stam-fill"></div></div>
+    <div id="skillcheck" hidden><canvas width="180" height="180"></canvas><small>ESPACE</small></div>
     <ul id="survivors"></ul>
     <div id="crosshair" hidden></div>
     <div id="state"></div>
@@ -21,9 +25,11 @@
     <div id="msgs"></div>
     <div id="lockhint" hidden>
       <b>Clique pour jouer</b>
-      <small>ZQSD / WASD : bouger · Souris : regarder · E : interagir (maintenir) · Clic gauche : frapper (tueur)</small>
+      <small>ZQSD/WASD : bouger · Maj : sprint · Souris : regarder · E : interagir · F : compétence principale (survivant)<br>Tueur : clic gauche = frapper · clic droit = compétence 1 · R = compétence 2</small>
     </div>
   </div>
+
+  <canvas id="osu" hidden></canvas>
 
   <section id="screen-menu" class="screen">
     <div class="card">
@@ -43,13 +49,19 @@
       <h2>Salle d'attente</h2>
       <p>Code à partager : <strong id="lobby-code" class="code"></strong></p>
       <ul id="lobby-list"></ul>
+      <div id="loadout">
+        <label class="chk"><input type="checkbox" id="want-killer"> Je veux être le tueur (tirage au sort parmi les volontaires)</label>
+        <fieldset><legend>Si je suis tueur</legend>
+          <select id="lo-killer"></select>
+          <div class="row"><select id="lo-kp0"></select><select id="lo-kp1"></select><select id="lo-kp2"></select></div>
+        </fieldset>
+        <fieldset><legend>Si je suis survivant</legend>
+          <select id="lo-sm"></select>
+          <div class="row"><select id="lo-ss0"></select><select id="lo-ss1"></select><select id="lo-ss2"></select></div>
+        </fieldset>
+        <p id="lo-desc" class="hint"></p>
+      </div>
       <div id="host-controls">
-        <label>Qui est le tueur ?
-          <select id="killer-pick">
-            <option value="random">Tirage au sort</option>
-            <option value="host">Moi (l'hôte)</option>
-          </select>
-        </label>
         <button id="btn-start" class="primary">Lancer la partie</button>
         <p class="hint">2 joueurs minimum, 5 maximum.</p>
       </div>
