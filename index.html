@@ -40,6 +40,7 @@
       <div class="sep">ou</div>
       <label>Code de la salle <input id="code" maxlength="5" placeholder="ABCDE" autocapitalize="characters"></label>
       <button id="btn-join">Rejoindre</button>
+      <button id="btn-loadout-menu" class="gold">⚙ Mon équipement (compétences, tueur)</button>
       <p class="hint">PC uniquement (clavier + souris). L'hôte doit garder son onglet ouvert.</p>
     </div>
   </section>
@@ -49,17 +50,10 @@
       <h2>Salle d'attente</h2>
       <p>Code à partager : <strong id="lobby-code" class="code"></strong></p>
       <ul id="lobby-list"></ul>
-      <div id="loadout">
+      <div id="loadout-summary">
         <label class="chk"><input type="checkbox" id="want-killer"> Je veux être le tueur (tirage au sort parmi les volontaires)</label>
-        <fieldset><legend>Si je suis tueur</legend>
-          <select id="lo-killer"></select>
-          <div class="row"><select id="lo-kp0"></select><select id="lo-kp1"></select><select id="lo-kp2"></select></div>
-        </fieldset>
-        <fieldset><legend>Si je suis survivant</legend>
-          <select id="lo-sm"></select>
-          <div class="row"><select id="lo-ss0"></select><select id="lo-ss1"></select><select id="lo-ss2"></select></div>
-        </fieldset>
-        <p id="lo-desc" class="hint"></p>
+        <div id="lo-mini"></div>
+        <button id="btn-loadout" class="gold">⚙ Choisir mon équipement</button>
       </div>
       <div id="host-controls">
         <button id="btn-start" class="primary">Lancer la partie</button>
@@ -77,6 +71,10 @@
       <button id="btn-back" class="primary">Retour à la salle</button>
       <p id="end-wait" class="hint" hidden>En attente de l'hôte…</p>
     </div>
+  </section>
+
+  <section id="screen-loadout" class="screen" hidden>
+    <div id="lo-root" class="lo-wrap"></div>
   </section>
 
   <div id="toast" hidden></div>

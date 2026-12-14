@@ -12,7 +12,9 @@ Test en local (les modules JS exigent un serveur) : `npx serve .`, `python -m ht
 
 ## Jouer
 - Un joueur clique **Créer une partie** et partage le **code à 5 lettres**. Les autres cliquent **Rejoindre**.
-- Dans la salle, chacun règle son **équipement** (mémorisé dans le navigateur) et coche s'il **veut être le tueur** :
+- Le bouton **⚙ Équipement** (menu ou salle) ouvre un menu plein écran : emplacements en losange, icône pour chaque compétence,
+  portraits des tueurs et panneau de détail au survol. Clique un emplacement ou une compétence pour équiper / retirer.
+  L'équipement est mémorisé dans le navigateur. Chacun coche aussi s'il **veut être le tueur** :
   le tueur est tiré au sort parmi les volontaires (ou parmi tous s'il n'y en a aucun). 2 à 5 joueurs.
 
 ### Commandes
@@ -50,7 +52,8 @@ index.html / css/style.css   page, menus, HUD
 js/config.js     réglages + carte (bâtiments, arbres, rochers… générés avec une graine : identiques pour tous)
 js/killers.js    fiches des tueurs          js/perks.js   compétences + validation de l'équipement
 js/sim.js        logique AUTORITAIRE (hôte) js/net.js     réseau PeerJS
-js/main.js       orchestration client       js/ui.js      DOM / HUD / menus d'équipement
+js/main.js       orchestration client       js/ui.js      DOM / HUD
+js/loadout.js    menu d'équipement          js/icons.js   icônes SVG des compétences + portraits des tueurs
 js/world.js      décor (InstancedMesh)      js/avatars.js personnages (formes simples)
 js/controls.js   clavier/souris, sprint     js/collision.js collisions + ligne de vue
 js/minigames.js  skill check + Osu          js/markers.js auras / traces   js/audio.js sons synthétisés
