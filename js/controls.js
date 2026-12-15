@@ -1,5 +1,5 @@
 import { CFG } from './config.js';
-import { resolve, blocked } from './collision.js';
+import { moveCircle, blocked, roofHeight } from './collision.js';
 import { clamp, angLerp } from './util.js';
 
 // Entrées clavier / souris (pointeur verrouillé), déplacement local avec collisions, endurance.
@@ -15,7 +15,13 @@ export class Controls {
 
     addEventListener('keydown', (e) => {
       if (!this.enabled) return;
-      if (!e.repeat) { if (e.code === 'KeyE') this.es++; else if (e.code === 'KeyF') this.fs++; else if (e.code === 'KeyR') this.a2++; }
+      if (!e.repeat) {
+        if (e.code === 'KeyE') this.es++; else if (e.code === 'KeyF') this.fs++; else if (e.code === 'KeyR') this.a2++;
+        else if (/^(Digit|Numpad)[1-3]$/.test(e.code)) {
+          const n = +e.code.slice(-1);
+          if (this.digit) this.digit(n - 1); else if (n === 1) this.u1++; else if (n === 2) this.u2++; else this.u3++;
+        }
+      }
       this.keys[e.code] = true;
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
     });
@@ -42,6 +48,7 @@ export class Controls {
 
   reset() {
     this.keys = {}; this.es = 0; this.atk = 0; this.a1 = 0; this.a2 = 0; this.fs = 0; this.gr = 0; this.gk = 0; this.fa = 0;
+    this.u1 = 0; this.u2 = 0; this.u3 = 0; this.mn = false; this.digit = null;   // digit : détourne 1-3 (sélection de caméra du moniteur)
     this.yaw = 0; this.pitch = 0; this.bodyR = 0; this.m = false; this.capture = null;
     this.stam = CFG.stamMax; this.exh = false; this.stamIdle = 0; this.sprinting = false;
   }
@@ -51,6 +58,7 @@ export class Controls {
     return {
       x: r(this.x), z: r(this.z), r: r(this.bodyR), yw: r(this.yaw), e: !!this.keys.KeyE, es: this.es, a: this.atk,
       a1: this.a1, a2: this.a2, fs: this.fs, gr: this.gr, gk: this.gk, fa: this.fa, sp: this.sprinting ? 1 : 0, m: this.m,
+      u1: this.u1, u2: this.u2, u3: this.u3, mn: this.mn,
     };
   }
 
@@ -58,8 +66,7 @@ export class Controls {
   update(dt, o) {
     const k = this.keys;
     if (o.forced) { // ruée imposée (Dur à cuire, ruée d'Herobrine)
-      const p = { x: this.x + o.forced.dx * o.forced.speed * dt, z: this.z + o.forced.dz * o.forced.speed * dt };
-      resolve(p, CFG.playerRadius);
+      const p = moveCircle(this.x, this.z, o.forced.dx * o.forced.speed * dt, o.forced.dz * o.forced.speed * dt, o.radius || CFG.playerRadius);
       this.x = p.x; this.z = p.z; this.sprinting = false;
       if (o.faceMove) this.bodyR = Math.atan2(-o.forced.dx, -o.forced.dz); else this.bodyR = this.yaw;
       return;
@@ -89,18 +96,18 @@ export class Controls {
 
     if (moving) {
       const sp = o.ghost ? CFG.ghostSpeed : (want ? o.sprintSpeed : o.speed) * (o.mult || 1);
-      const p = { x: this.x + mx * sp * dt, z: this.z + mz * sp * dt };
-      if (o.ghost) { const B = CFG.bounds - 1; p.x = clamp(p.x, -B, B); p.z = clamp(p.z, -B, B); }
-      else resolve(p, CFG.playerRadius);
+      let p;
+      if (o.ghost) { const B = CFG.bounds - 1; p = { x: clamp(this.x + mx * sp * dt, -B, B), z: clamp(this.z + mz * sp * dt, -B, B) }; }
+      else p = moveCircle(this.x, this.z, mx * sp * dt, mz * sp * dt, o.radius || CFG.playerRadius);
       this.x = p.x; this.z = p.z;
     }
     if (o.faceMove) { if (moving) this.bodyR = angLerp(this.bodyR, Math.atan2(-mx, -mz), 1 - Math.exp(-14 * dt)); }
     else this.bodyR = this.yaw;
   }
 
-  placeCamera(camera, { first, ghost }) {
-    if (first) { // vue 1ère personne (tueur)
-      camera.position.set(this.x, 1.75, this.z);
+  placeCamera(camera, { first, ghost, eye = 1.75 }) {
+    if (first) { // vue 1ère personne (tueur) : hauteur des yeux propre à chaque tueur
+      camera.position.set(this.x, eye, this.z);
       camera.rotation.order = 'YXZ'; camera.rotation.set(this.pitch, this.yaw, 0);
       return;
     }
@@ -108,11 +115,14 @@ export class Controls {
     const bx = Math.sin(this.yaw) * cp, bz = Math.cos(this.yaw) * cp;
     let d = dist;
     if (!ghost) {
-      for (let t = 0.4; t <= dist; t += 0.2) {
-        if (blocked(this.x + bx * t, this.z + bz * t, 0.25)) { d = Math.max(0.6, t - 0.3); break; }
+      for (let t = 0.2; t <= dist; t += 0.2) {
+        if (blocked(this.x + bx * t, this.z + bz * t, 0.25)) { d = Math.max(0.3, t - 0.3); break; }
       }
     }
-    camera.position.set(this.x + bx * d, clamp(1.5 - sp * d, 0.35, 12), this.z + bz * d);
+    const cx = this.x + bx * d, cz = this.z + bz * d;
+    let cy = clamp(1.5 - sp * d, 0.35, 12);
+    if (!ghost) { const rh = roofHeight(cx, cz); if (rh) cy = Math.min(cy, rh - 0.3); }   // reste sous le plafond dans un bâtiment
+    camera.position.set(cx, cy, cz);
     camera.lookAt(this.x, 1.5, this.z);
   }
 }

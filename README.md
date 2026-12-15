@@ -1,67 +1,83 @@
-# DBD Lite — 1 tueur contre des survivants, 100 % navigateur
+# FlyseDBD — 1 tueur contre des survivants, 100 % navigateur
 
 Mini-jeu 3D multijoueur inspiré de Dead by Daylight. Gratuit : site statique sur **GitHub Pages**,
 réseau **pair-à-pair** (WebRTC via PeerJS) : le joueur qui crée la salle est l'hôte/serveur.
 
 ## Mettre en ligne (GitHub Pages)
-1. Crée un dépôt GitHub et envoie tout le contenu de ce dossier (index.html, css/, js/).
+1. Envoie tout le contenu de ce dossier dans ton dépôt (index.html, css/, js/…).
 2. Dépôt → **Settings → Pages** → *Deploy from a branch* → `main`, dossier `/ (root)` → Save.
 3. Après ~1 min : `https://TON-PSEUDO.github.io/NOM-DU-DEPOT/`.
 
-Test en local (les modules JS exigent un serveur) : `npx serve .`, `python -m http.server` ou l'extension VS Code *Live Server*.
+Test en local (les modules JS exigent un serveur) : `npm run serve`, `python -m http.server` ou l'extension VS Code *Live Server*.
+Tests de logique (Node ≥ 18, aucune dépendance) : `npm test`.
 
 ## Jouer
-- Un joueur clique **Créer une partie** et partage le **code à 5 lettres**. Les autres cliquent **Rejoindre**.
-- Le bouton **⚙ Équipement** (menu ou salle) ouvre un menu plein écran : emplacements en losange, icône pour chaque compétence,
-  portraits des tueurs et panneau de détail au survol. Clique un emplacement ou une compétence pour équiper / retirer.
-  L'équipement est mémorisé dans le navigateur. Chacun coche aussi s'il **veut être le tueur** :
-  le tueur est tiré au sort parmi les volontaires (ou parmi tous s'il n'y en a aucun). 2 à 5 joueurs.
+- Un joueur clique **Créer une partie** et partage le **code à 5 lettres**. Les autres cliquent **Rejoindre**. 2 à 5 joueurs.
+- Le bouton **⚙ Équipement** (menu ou salle) ouvre le menu plein écran : personnage, compétences, tueur. Mémorisé dans le navigateur.
+  Chacun coche aussi s'il **veut être le tueur** (tirage au sort parmi les volontaires, sinon parmi tous).
 
 ### Commandes
 | | |
 |---|---|
 | ZQSD / WASD | bouger |
-| Maj | sprint (survivant, barre d'endurance) |
+| Maj | sprint (survivant, barre d'endurance ≈ 8 s) |
 | E | interagir : réparer, ramasser, livrer, prendre une page, décrocher / (tueur) ramasser, accrocher |
-| F | compétence principale du survivant (Dur à cuire, Frappe décisive) |
+| F | compétence principale du survivant |
+| 1 / 2 / 3 | compétences secondaires « à touche » (dans l'ordre des emplacements) |
 | Espace | skill check |
 | Tueur : clic gauche / clic droit / R | frapper / compétence 1 / compétence 2 |
 
-## Survivants
-- **Sprint** : aussi rapide que le tueur de base (4,6), mais limité par l'endurance (≈ 4,5 s, puis fatigue).
-- **3 types de générateurs** (tirés au hasard, au moins un de chaque ; la couleur de la base indique le type) :
-  1. *Skill check* : maintiens E ; quand le cadran apparaît, ESPACE dans la zone (parfait = bonus, raté = pénalité + le tueur voit le générateur 4 s).
-  2. *5 pièces* : des pièces traînent autour du générateur ; on en porte **une seule** à la fois (E pour ramasser / poser).
-  3. *Précision souris* (type Osu) : E lance le mini-jeu, clique les cercles au bon moment.
-- **Compétences** : 1 principale + 3 secondaires (voir `js/perks.js`).
-- **Rayon de terreur** (24 m) : battements de cœur + flash rouge quand le tueur approche. **Brume** épaisse (plus que pour le tueur).
+## Règles
+- **9 générateurs sur la carte, il suffit d'en réparer 5** (`CFG.gensNeeded`) pour ouvrir les portes. Ils n'ont **aucune lumière** : il faut les chercher.
+  **2 sont « hors service »** au départ (`CFG.gensDisabled`, mets 0 pour les supprimer) ; seule Alex la Constructrice peut les réactiver.
+- 3 types de générateurs : *skill check* (E maintenu + Espace), *5 pièces* à rapporter (une à la fois), *précision souris* façon Osu.
+- **Vitesses** : marche 4,0 · sprint survivant 5,5 = vitesse de base du Slenderman ; Herobrine et Freddy 5,3 (Freddy 6,5 si personne ne le regarde ; Herobrine niv. 5 : 6,8).
+  Un coup du tueur ralentit brièvement le survivant touché (1,2 s ; moitié moins avec le Bouclier magnétique).
+- **Rayon de terreur** (24 m) : battements de cœur + flash rouge. **Brume** très épaisse pour les survivants.
+- Les **tueurs sont nettement plus grands** (×1,45 à ×1,55) et les survivants ont des **couleurs ternes** : on ne les confond pas.
+- Les survivants **blessés gémissent** (entendu à 16 m par le tueur) ; réparer fait du bruit (22 m).
 
-## Tueurs (choix dans la salle)
-- **Slenderman** — Passif : 4 pages sur les murs des bâtiments ; les survivants doivent les récolter *en plus* des générateurs pour ouvrir les portes ; chaque page réduit définitivement ses recharges de 15 %.
-  Illusion (clic droit, 2 max) · Téléportation sur une illusion (R, 1,4 s d'incantation) · attaque à la tentacule (portée 3,6).
-- **Herobrine** — Passif : traque (niv. 1→5). Niv. 2 : attaque normale · niv. 3 : repère 0,5 s un survivant qui se met à courir · niv. 4 : recharges −20 % · niv. 5 : vitesse très augmentée.
-  La traque monte quand il est à moins de 20 m d'un survivant qui ne le voit pas (ou n'importe lequel s'il est invisible).
-  Invisibilité 5 s (clic droit) · Ruée à l'épée de diamant (R) : blesse le survivant devant lui.
-- **Freddy Fazbear** — Passif : +22 % de vitesse quand aucun survivant ne le regarde.
-  Rire (clic droit) : 5 s de localisation mutuelle · Lancer de micro (R) : blesse le premier survivant touché.
-- **3 compétences de tueur** au choix (voir `js/perks.js`).
+## Survivants — personnages, niveaux, capacités
+Chaque personnage a **3 capacités principales uniques** (1 débloquée au départ) et **6 capacités secondaires** qui, une fois débloquées,
+peuvent être équipées par **tous** les survivants. Il en faut **1 principale + 3 secondaires** par partie.
+Le **niveau** d'un personnage (1 à 10) monte en jouant avec lui : l'XP vient des générateurs, pièces, pages, décrochages, évasion…
+Déblocages : principales aux niveaux 1 / 3 / 6 ; secondaires aux niveaux 2 / 4 / 5 / 7 / 8 / 10.
+Le niveau est mémorisé **dans ton navigateur** ; le bouton « 🔓 Tout débloquer (test) » du menu débloque tout pour essayer.
+
+| Personnage | Principales (F) | Secondaires |
+|---|---|---|
+| **Survivant** (générique, sans niveau) | Adrénaline · Dur à cuire · Sursaut · Frappe décisive | Régénération, Mécano, Pied léger, Vigilance, Esprit d'équipe, Sauveteur, Résistant, Chanceux (toujours disponibles) |
+| **Alex** (Minecraft) | Totem d'Immortalité · Amie des Félins (chat) · Constructrice | Potion de vitesse · Potion de régénération · Feu d'artifice · Mauvais présage · Bloc de TNT · Lait de vache |
+| **Gardien de nuit** (FNAF) | Moniteur de surveillance (3 caméras, batterie) · Masque d'animatronique · Réveil de 5h59 | Audio leurre · Batterie de secours · Boîte à musique · Fin de service · Lampe torche halogène · Nerfs d'acier |
+| **Tails** (Sonic) | Propulsion double queue · Miles Electric · Gadget de soutien | Anneaux d'or · Clé à molette de génie · Détecteur de Chaos · Chaussures de vitesse · Scanner d'énergie · Bouclier magnétique |
+
+Les descriptions exactes sont dans le menu (survol) et dans `js/characters.js`.
+Notes : il n'y a pas de coffres dans le jeu, donc *Miles Electric* révèle les survivants blessés et le générateur le plus avancé (pas de coffres).
+La batterie (100 %) se recharge lentement ; le moniteur en consomme ≈ 3,4 %/s, Miles Electric en consomme 100 %.
+
+## Tueurs (choix dans le menu)
+- **Slenderman** — 4 pages sur les murs à récolter en plus des générateurs ; chaque page réduit ses recharges de 15 %. Illusion (clic droit, 2 max) · Téléportation sur une illusion (R, 1,4 s) · tentacule (portée 4,0).
+- **Herobrine** — traque niv. 1→5 (niv. 2 : attaque normale · niv. 3 : repère 0,5 s ceux qui courent · niv. 4 : recharges −20 % · niv. 5 : très rapide). Invisibilité 5 s · Ruée à l'épée de diamant.
+- **Freddy Fazbear** — +22 % de vitesse quand personne ne le regarde. Rire (localisation mutuelle) · Lancer de micro.
+- 3 compétences de tueur au choix parmi 7. Le tueur peut **tuer le chat** d'Alex et **détruire les gadgets** de Tails d'un coup.
 
 ## Structure
 ```
 index.html / css/style.css   page, menus, HUD
-js/config.js     réglages + carte (bâtiments, arbres, rochers… générés avec une graine : identiques pour tous)
-js/killers.js    fiches des tueurs          js/perks.js   compétences + validation de l'équipement
-js/sim.js        logique AUTORITAIRE (hôte) js/net.js     réseau PeerJS
-js/main.js       orchestration client       js/ui.js      DOM / HUD
-js/loadout.js    menu d'équipement          js/icons.js   icônes SVG des compétences + portraits des tueurs
-js/world.js      décor (InstancedMesh)      js/avatars.js personnages (formes simples)
-js/controls.js   clavier/souris, sprint     js/collision.js collisions + ligne de vue
-js/minigames.js  skill check + Osu          js/markers.js auras / traces   js/audio.js sons synthétisés
+js/config.js      réglages (vitesses, endurance, temps…) + carte (12 bâtiments enterables, clôtures, arbres, rochers…), graine fixe
+js/killers.js     fiches des tueurs (vitesse, taille, portée…)
+js/characters.js  survivants : capacités uniques, niveaux, XP         js/progress.js  niveaux / déblocages (localStorage)
+js/perks.js       compétences génériques + validation de l'équipement  js/loadout.js   menu d'équipement    js/icons.js   icônes SVG + portraits
+js/sim.js         logique AUTORITAIRE (hôte)                           js/net.js       réseau PeerJS
+js/main.js        orchestration client, HUD, moniteur, lampe…          js/ui.js        DOM / HUD
+js/world.js       décor (InstancedMesh), chats, objets posés           js/avatars.js   personnages
+js/controls.js    clavier/souris, sprint, endurance                    js/collision.js collisions + ligne de vue
+js/minigames.js   skill check + Osu                                    js/markers.js   auras / traces      js/audio.js sons synthétisés
+tests/            tests de logique de l'hôte (npm test)
 ```
-Tous les réglages d'équilibrage (vitesses, temps, niveaux de traque, portées…) sont dans `config.js` et `killers.js`.
 
 ## Limites connues
 - L'hôte doit garder la page ouverte ; sa connexion décide de la fluidité pour tous.
 - WebRTC sans serveur TURN : certaines connexions (4G stricte, réseaux d'entreprise) peuvent échouer.
-- Les positions sont envoyées par chaque joueur (pas d'anti-triche) : prévu pour jouer entre amis.
+- Pas d'anti-triche : positions, niveaux et équipement sont envoyés par chaque joueur. Prévu pour jouer entre amis.
 - Graphismes volontairement simples (formes de base), PC uniquement.

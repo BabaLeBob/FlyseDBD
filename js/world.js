@@ -29,7 +29,7 @@ function glowTexture() {
 export function buildWorld(scene) {
   const B = CFG.bounds;
   scene.background = new THREE.Color(BG);
-  scene.fog = new THREE.FogExp2(BG, 0.012);
+  scene.fog = new THREE.FogExp2(BG, 0.009);
   scene.add(new THREE.HemisphereLight(0x7788bb, 0x101810, 1.0));
   const moon = new THREE.DirectionalLight(0x99aaff, 0.6);
   moon.position.set(-20, 40, 10); scene.add(moon);
@@ -55,21 +55,25 @@ export function buildWorld(scene) {
   const white = new THREE.MeshLambertMaterial({ color: 0xffffff });
   const unit = new THREE.BoxGeometry(1, 1, 1);
 
-  // Murs : bordure + clôtures + bâtiments (une seule instance de boîte)
+  // Murs : bordure + clôtures + murs des bâtiments (une seule instance de boîte) + mobilier
   const solids = [
     ...[[0, -B, B * 2 + 1, 1], [0, B, B * 2 + 1, 1], [-B, 0, 1, B * 2 + 1], [B, 0, 1, B * 2 + 1]].map(([x, z, w, d]) => ({ x, z, w, d, h: 3, c: 0x24272f })),
     ...MAP.walls.map(([x, z, w, d]) => ({ x, z, w, d, h: 1.8, c: 0x555b66 })),
-    ...MAP.buildings.map(([x, z, w, d, h, c]) => ({ x, z, w, d, h, c })),
+    ...MAP.bwalls.map(([x, z, w, d, h, c]) => ({ x, z, w, d, h, c })),
+    ...MAP.furn.map(([x, z, w, d, h, c]) => ({ x, z, w, d, h, c })),
   ];
   inst(unit, white, solids, (s) => ({ pos: V(s.x, s.h / 2, s.z), scl: V(s.w, s.h, s.d), color: s.c }));
+  // Linteaux au-dessus des portes (le passage reste libre en dessous)
+  inst(unit, white, MAP.lintels, ([x, z, w, d, y0, y1, c]) => ({ pos: V(x, (y0 + y1) / 2, z), scl: V(w, y1 - y0, d), color: c }));
+  // Sols intérieurs
+  inst(unit, white, MAP.floors, ([x, z, w, d, c]) => ({ pos: V(x, 0.03, z), scl: V(w, 0.06, d), color: c }));
 
-  // Toits (pyramides), portes, fenêtres
+  // Toits : dalle (plafond visible de l'intérieur) + pyramide basse par-dessus
+  inst(unit, white, MAP.buildings, ([x, z, w, d, h, , rc]) => ({ pos: V(x, h + 0.15, z), scl: V(w + 0.9, 0.3, d + 0.9), color: rc }));
   const roofGeo = new THREE.ConeGeometry(0.7071, 1, 4); roofGeo.rotateY(Math.PI / 4);
-  inst(roofGeo, white, MAP.buildings, ([x, z, w, d, h, , rc]) => ({ pos: V(x, h + 0.9, z), scl: V(w * 1.12, 1.8, d * 1.12), color: rc }));
-  inst(unit, white, MAP.buildings, ([x, z, , d]) => ({ pos: V(x, 1.1, z + d / 2 + 0.05), scl: V(1.1, 2.2, 0.12), color: 0x2b1d14 }));
-  const wins = [];
-  for (const [x, z, w, d, h] of MAP.buildings) for (const sx of [-0.28, 0.28]) { wins.push([x + w * sx, h * 0.6, z + d / 2 + 0.04, 0]); wins.push([x + w * sx, h * 0.6, z - d / 2 - 0.04, Math.PI]); }
-  inst(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshBasicMaterial({ color: 0xffd27a, side: THREE.DoubleSide }), wins,
+  inst(roofGeo, white, MAP.buildings, ([x, z, w, d, h, , rc]) => ({ pos: V(x, h + 0.3 + 0.8, z), scl: V(w + 0.9, 1.6, d + 0.9), color: rc }));
+  // Fenêtres (faces extérieures et intérieures), faiblement éclairées
+  inst(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshBasicMaterial({ color: 0x9c7d45, side: THREE.DoubleSide }), MAP.windows,
     ([x, y, z, r]) => ({ pos: V(x, y, z), scl: V(1, 1, 1), rotY: r }));
 
   // Props : caisses, arbres, rochers, lampadaires
@@ -82,21 +86,23 @@ export function buildWorld(scene) {
   inst(new THREE.CylinderGeometry(0.06, 0.08, 3.2, 6), white, MAP.lamps, ([x, z]) => ({ pos: V(x, 1.6, z), scl: V(1, 1, 1), color: 0x2a2a2a }));
   inst(new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff0a0, fog: false }), MAP.lamps, ([x, z]) => ({ pos: V(x, 3.3, z), scl: V(1, 1, 1) }));
 
-  // Générateurs
-  const baseGeo = new THREE.BoxGeometry(1.4, 1, 1.4), topGeo = new THREE.BoxGeometry(0.9, 0.25, 0.9), beamGeo = new THREE.BoxGeometry(0.12, 5, 0.12);
+  // Générateurs : AUCUNE lumière ni faisceau (il faut les chercher). Seul l'anneau d'alerte (raté de skill check) reste visible.
+  const baseGeo = new THREE.BoxGeometry(1.4, 1, 1.4), topGeo = new THREE.BoxGeometry(0.9, 0.25, 0.9);
+  const tankGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.7, 8), pipeGeo = new THREE.CylinderGeometry(0.07, 0.07, 0.5, 6);
   const ringGeo = new THREE.RingGeometry(1.5, 1.9, 24); ringGeo.rotateX(-Math.PI / 2);
+  const darkMat = new THREE.MeshLambertMaterial({ color: 0x2c2f35 });
   const gens = MAP.gens.map(([x, z]) => {
     const g = new THREE.Group(); g.position.set(x, 0, z);
     const baseMat = new THREE.MeshLambertMaterial({ color: 0x555a63 });
     const base = new THREE.Mesh(baseGeo, baseMat); base.position.y = 0.5;
-    const lightMat = new THREE.MeshBasicMaterial({ color: 0xff3030 });
-    const top = new THREE.Mesh(topGeo, lightMat); top.position.y = 1.12;
-    const beamMat = new THREE.MeshBasicMaterial({ color: 0xff3030, transparent: true, opacity: 0.45, fog: false });
-    const beam = new THREE.Mesh(beamGeo, beamMat); beam.position.y = 3.5;
+    const topMat = new THREE.MeshLambertMaterial({ color: 0x3a2222 });      // mat : ne brille pas, la teinte indique la progression de près
+    const top = new THREE.Mesh(topGeo, topMat); top.position.y = 1.12;
+    const tank = new THREE.Mesh(tankGeo, darkMat); tank.position.set(0.35, 1.35, -0.25);
+    const pipe = new THREE.Mesh(pipeGeo, darkMat); pipe.position.set(-0.3, 1.4, 0.25);
     const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xff2222, transparent: true, opacity: 0.8, fog: false }));
     ring.position.y = 0.08; ring.visible = false;
-    g.add(base, top, beam, ring); scene.add(g);
-    return { baseMat, lightMat, beamMat, beam, ring, p: -1 };
+    g.add(base, top, tank, pipe, ring); scene.add(g);
+    return { baseMat, topMat, ring, p: -1, dis: false };
   });
 
   // Crochets
@@ -127,7 +133,20 @@ export function buildWorld(scene) {
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), new THREE.MeshBasicMaterial({ color: 0xcccccc })); head.position.z = -0.3;
   mic.add(stick, head); mic.visible = false; scene.add(mic);
 
-  // Éléments dynamiques d'une manche (pages, pièces) : créés au lancement, retirés à la fin
+  // Chats d'Alex (4 max) : petits animaux simples
+  const catMat = new THREE.MeshLambertMaterial({ color: 0x8a7a68 }), catDark = new THREE.MeshLambertMaterial({ color: 0x4a4038 });
+  const cats = Array.from({ length: 4 }, () => {
+    const g = new THREE.Group();
+    const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
+    add(new THREE.BoxGeometry(0.22, 0.24, 0.55), catMat, 0, 0.3, 0); add(new THREE.BoxGeometry(0.22, 0.2, 0.2), catMat, 0, 0.42, -0.34);
+    add(new THREE.BoxGeometry(0.07, 0.1, 0.05), catDark, -0.07, 0.56, -0.34); add(new THREE.BoxGeometry(0.07, 0.1, 0.05), catDark, 0.07, 0.56, -0.34);
+    const tail = add(new THREE.BoxGeometry(0.06, 0.06, 0.45), catDark, 0, 0.42, 0.45); tail.rotation.x = 0.7;
+    g.visible = false; scene.add(g); return g;
+  });
+  // Objets posés (feu d'artifice, TNT, gadget, leurre…) : petite réserve de cubes colorés
+  const decor = Array.from({ length: 24 }, () => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), new THREE.MeshBasicMaterial({ color: 0xffffff })); m.visible = false; scene.add(m); return m; });
+
+  // Éléments dynamiques d'une manche (pages, pièces, caméras) : créés au lancement, retirés à la fin
   const paper = paperTexture(), glow = glowTexture();
   let dyn = [], pages = [], pieces = [];
   let exitOpen = null;
@@ -138,10 +157,15 @@ export function buildWorld(scene) {
     setGen(i, p) {
       const g = gens[i];
       if (g.p === p) return;
-      g.p = p; g.lightMat.color.setHSL(p * 0.33, 1, 0.5); g.beamMat.color.setHSL(p * 0.33, 1, 0.5);
+      g.p = p; if (!g.dis) g.topMat.color.setHSL(p * 0.33, 0.45, 0.17);
+    },
+    setGenDisabled(i, d) {   // hors service : plaque noire (réparable à nouveau si réactivé)
+      const g = gens[i];
+      if (g.dis === d) return;
+      g.dis = d;
+      if (d) g.topMat.color.setHex(0x0a0a0a); else g.topMat.color.setHSL(Math.max(0, g.p) * 0.33, 0.45, 0.17);
     },
     setGenType(i, t) { gens[i].baseMat.color.setHex(GEN_COLORS[t] || 0x555a63); },
-    setBeam(i, v) { gens[i].beam.visible = v; },
     setAlert(i, v) { gens[i].ring.visible = v; },
     setHook(i, on) { const h = hooks[i]; if (h.on !== on) { h.on = on; h.mat.color.setHex(on ? 0xff4444 : 0x6b1e1e); } },
     setExit(open) {
@@ -149,8 +173,14 @@ export function buildWorld(scene) {
       exitOpen = open; portalMat.color.setHex(open ? 0x33ff77 : 0xff3030); portalMat.opacity = open ? 0.45 : 0.3;
     },
     setMic(p) { mic.visible = !!p; if (p) mic.position.set(p[0], 1.1, p[1]); },
-    initRound({ gt, pc, pg }) {
+    initRound({ gt, pc, pg, cams = [], dis = [] }) {
       gt.forEach((t, i) => this.setGenType(i, t));
+      dis.forEach((i) => this.setGenDisabled(i, true));
+      const camBody = new THREE.BoxGeometry(0.45, 0.28, 0.32), camMat = new THREE.MeshLambertMaterial({ color: 0x222428 }), led = new THREE.MeshBasicMaterial({ color: 0xff2020 });
+      cams.forEach(([x, z, nx, nz]) => {
+        const g = own(new THREE.Group()); g.position.set(x + nx * 0.2, 2.4, z + nz * 0.2); g.rotation.y = Math.atan2(nx, nz);
+        g.add(new THREE.Mesh(camBody, camMat)); const l = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.04), led); l.position.set(0.15, 0.1, 0.18); g.add(l);
+      });
       const pieceGeo = new THREE.BoxGeometry(0.35, 0.35, 0.35), pieceMat = new THREE.MeshBasicMaterial({ color: 0x4dd0e1 });
       pieces = pc.map(([x, z]) => { const m = own(new THREE.Mesh(pieceGeo, pieceMat)); m.position.set(x, 0.4, z); return m; });
       const paperMat = new THREE.MeshBasicMaterial({ map: paper, side: THREE.DoubleSide });
@@ -162,10 +192,25 @@ export function buildWorld(scene) {
         return [m, s];
       });
     },
+    setCats(list) {
+      cats.forEach((g, i) => {
+        const c = list[i];
+        g.visible = !!c;
+        if (c) { g.position.set(c[1], 0, c[2]); g.rotation.y = c[3]; }
+      });
+    },
+    setDecor(items) {   // items : [{ x, z, y?, c (couleur), s? (taille) }]
+      decor.forEach((m, i) => {
+        const it = items[i];
+        m.visible = !!it;
+        if (it) { m.position.set(it.x, it.y ?? 0.3, it.z); m.material.color.setHex(it.c); m.scale.setScalar(it.s || 1); m.rotation.y += 0.03; }
+      });
+    },
     setPage(i, got) { if (pages[i]) { pages[i][0].visible = !got; pages[i][1].visible = !got; } },
     setPiece(i, x, y, z, vis) { const m = pieces[i]; if (m) { m.visible = vis; m.position.set(x, y, z); m.rotation.y += 0.02; } },
     reset() {
-      gens.forEach((_, i) => { this.setGen(i, 0); this.setGenType(i, -1); this.setAlert(i, false); this.setBeam(i, true); });
+      gens.forEach((_, i) => { this.setGenDisabled(i, false); this.setGen(i, 0); this.setGenType(i, -1); this.setAlert(i, false); });
+      this.setCats([]); this.setDecor([]);
       hooks.forEach((_, i) => this.setHook(i, false));
       this.setExit(false); this.setMic(null);
       for (const o of dyn) scene.remove(o);

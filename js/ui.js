@@ -41,6 +41,8 @@ export class UI {
     $('abil').replaceChildren(...items.map((i) => { const d = document.createElement('div'); d.textContent = i.text; d.className = i.ready ? 'ready' : ''; return d; }));
   }
   extra(t) { $('extra').textContent = t; }
+  mask(on) { $('maskov').classList.toggle('on', !!on); }                   // masque d'animatronique : vue réduite à deux fentes
+  monitor(on, label) { $('monitor').hidden = !on; if (on) $('mon-label').textContent = label; }
   fearBeat(i) {
     const f = $('fear'); f.style.transition = 'none'; f.style.opacity = String(0.25 + 0.6 * i);
     requestAnimationFrame(() => { f.style.transition = 'opacity .45s'; f.style.opacity = '0'; });
@@ -49,8 +51,8 @@ export class UI {
   lockHint(on) { $('lockhint').hidden = !on; }
   prompt(t) { $('prompt').textContent = t; }
   state(t, hurt) { $('state').textContent = t; $('vignette').classList.toggle('on', !!hurt); }
-  gens(done, total, open) {
-    $('gens').textContent = `Générateurs : ${done}/${total}`;
+  gens(done, need, total, open) {
+    $('gens').textContent = `Générateurs : ${Math.min(done, need)}/${need} (${total} sur la carte)`;
     const e = $('exit'); e.textContent = open ? 'Portes ouvertes — fuyez !' : 'Portes fermées'; e.classList.toggle('open', open);
   }
   survivors(items) {

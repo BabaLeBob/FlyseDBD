@@ -1,17 +1,20 @@
 import * as THREE from 'three';
 import { angLerp } from './util.js';
+import { KILLERS } from './killers.js';
+import { SURVIVORS } from './characters.js';
 
-export const COLORS = [0x4fc3f7, 0x81c784, 0xffd54f, 0xba68c8, 0xff8a65];
+// Couleurs de survivants génériques : volontairement ternes (peu visibles, jamais confondues avec un tueur)
+export const COLORS = [0x6f7a6a, 0x7a6f66, 0x66707a, 0x7a6a72, 0x77735f];
 
-// Géométries partagées
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 const GEO = {
   body: new THREE.CylinderGeometry(0.3, 0.3, 1.1, 10), head: new THREE.SphereGeometry(0.21, 10, 8), nose: box(0.1, 0.1, 0.3),
-  sphere: new THREE.SphereGeometry(1, 10, 8), cyl: new THREE.CylinderGeometry(1, 1, 1, 10),
+  sphere: new THREE.SphereGeometry(1, 10, 8), cyl: new THREE.CylinderGeometry(1, 1, 1, 10), cone: new THREE.ConeGeometry(1, 1, 8),
 };
 const cache = new Map();
 const MAT = (c) => { if (!cache.has(c)) cache.set(c, new THREE.MeshLambertMaterial({ color: c })); return cache.get(c); };
 const BASIC = (c) => new THREE.MeshBasicMaterial({ color: c });
+const SKIN = 0xb8906a;
 
 function labelSprite(text) {
   const c = document.createElement('canvas');
@@ -26,29 +29,64 @@ function labelSprite(text) {
 }
 
 export class Avatar {
-  // opts : { name, killer, color, kt ('slender'|'herobrine'|'freddy'), ghost (illusion) }
-  constructor(scene, { name, killer, color, kt, ghost }) {
+  // opts : { name, killer, color, kt (tueur), ch (personnage survivant), ghost (illusion) }
+  constructor(scene, { name, killer, color, kt, ch, ghost }) {
     this.scene = scene; this.kt = kt; this.killer = killer; this.ghost = !!ghost; this.own = [];
     this.group = new THREE.Group(); this.rig = new THREE.Group(); this.group.add(this.rig);
     this.parts = new THREE.Group(); this.rig.add(this.parts);
-    this.mat = null; this.eyes = null;
+    this.mat = null; this.eyes = null; this.sc = 1;
     let labelY = 2.5;
-    const add = (geo, color, x, y, z, sx = 1, sy = 1, sz = 1, parent = this.parts, basic = false) => {
+    const add = (geo, c, x, y, z, sx = 1, sy = 1, sz = 1, parent = this.parts, basic = false) => {
       let mat;
-      if (this.ghost) { mat = new THREE.MeshLambertMaterial({ color, transparent: true, opacity: 0.5 }); this.own.push(mat); }
-      else mat = basic ? BASIC(color) : MAT(color);
+      if (this.ghost) { mat = new THREE.MeshLambertMaterial({ color: c, transparent: true, opacity: 0.5 }); this.own.push(mat); }
+      else mat = basic ? BASIC(c) : MAT(c);
       const m = new THREE.Mesh(geo, mat);
       m.position.set(x, y, z); m.scale.set(sx, sy, sz); parent.add(m);
       return m;
     };
-    if (!killer) { // survivant : capsule colorée
-      this.mat = new THREE.MeshLambertMaterial({ color });
-      const body = new THREE.Mesh(GEO.body, this.mat); body.position.y = 0.75;
-      const head = new THREE.Mesh(GEO.head, this.mat); head.position.y = 1.5;
-      const nose = new THREE.Mesh(GEO.nose, MAT(0x222222)); nose.position.set(0, 1.5, -0.22);
-      this.parts.add(body, head, nose);
+    const tinted = (geo, x, y, z, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(geo, this.mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); this.parts.add(m); return m; };
+
+    if (!killer) { // ----- survivants : formes simples, couleurs ternes -----
+      const look = SURVIVORS[ch] || SURVIVORS.human;
+      if (ch === 'alex') {
+        this.mat = new THREE.MeshLambertMaterial({ color: 0x4f7a4a });
+        add(box(0.22, 0.7, 0.22), 0x5a4632, -0.12, 0.35, 0); add(box(0.22, 0.7, 0.22), 0x5a4632, 0.12, 0.35, 0);
+        tinted(box(0.5, 0.7, 0.26), 0, 1.05, 0);
+        add(box(0.2, 0.7, 0.2), SKIN, -0.37, 1.05, 0); add(box(0.2, 0.7, 0.2), SKIN, 0.37, 1.05, 0);
+        add(box(0.44, 0.44, 0.44), SKIN, 0, 1.6, 0); add(box(0.46, 0.14, 0.46), 0x9a5a2a, 0, 1.86, 0); add(box(0.46, 0.34, 0.1), 0x9a5a2a, 0, 1.68, 0.18);
+        add(box(0.1, 0.06, 0.02), 0x2a3a2a, -0.1, 1.63, -0.225); add(box(0.1, 0.06, 0.02), 0x2a3a2a, 0.1, 1.63, -0.225);
+        labelY = 2.4;
+      } else if (ch === 'guard') {
+        this.mat = new THREE.MeshLambertMaterial({ color: 0x3d3a5a });
+        add(box(0.2, 0.75, 0.2), 0x2c2b45, -0.11, 0.38, 0); add(box(0.2, 0.75, 0.2), 0x2c2b45, 0.11, 0.38, 0);
+        tinted(box(0.52, 0.8, 0.28), 0, 1.1, 0);
+        add(box(0.16, 0.7, 0.16), 0x3d3a5a, -0.36, 1.1, 0); add(box(0.16, 0.7, 0.16), 0x3d3a5a, 0.36, 1.1, 0);
+        add(GEO.sphere, SKIN, 0, 1.68, 0, 0.21, 0.23, 0.21); add(GEO.cyl, 0x2c2b45, 0, 1.86, 0, 0.23, 0.1, 0.23); add(box(0.3, 0.03, 0.2), 0x2c2b45, 0, 1.82, -0.2);
+        add(box(0.1, 0.08, 0.02), 0xa89838, 0, 1.12, -0.15);
+        labelY = 2.5;
+      } else if (ch === 'tails') {
+        this.mat = new THREE.MeshLambertMaterial({ color: 0xa8743a });
+        this.sc = 0.88;
+        add(box(0.14, 0.5, 0.14), 0xe0d2bc, -0.1, 0.25, 0); add(box(0.14, 0.5, 0.14), 0xe0d2bc, 0.1, 0.25, 0);
+        tinted(GEO.sphere, 0, 0.85, 0, 0.3, 0.38, 0.26); add(GEO.sphere, 0xe0d2bc, 0, 0.82, -0.12, 0.2, 0.28, 0.15);
+        tinted(GEO.sphere, 0, 1.4, 0, 0.32, 0.28, 0.3); add(GEO.sphere, 0xe0d2bc, 0, 1.33, -0.2, 0.17, 0.12, 0.12);
+        const ear = (x) => { const e = add(GEO.cone, 0xa8743a, x, 1.8, 0, 0.12, 0.3, 0.1); e.rotation.z = x > 0 ? -0.2 : 0.2; };
+        ear(-0.2); ear(0.2);
+        for (const s of [-1, 1]) { const t = add(GEO.cone, 0xa8743a, s * 0.22, 0.55, 0.36, 0.14, 0.6, 0.14); t.rotation.x = -1.2; t.rotation.z = s * 0.5; add(GEO.sphere, 0xe0d2bc, s * 0.3, 0.4, 0.62, 0.1, 0.1, 0.1); }
+        add(GEO.sphere, 0xe0d2bc, -0.34, 0.9, 0, 0.1, 0.1, 0.1); add(GEO.sphere, 0xe0d2bc, 0.34, 0.9, 0, 0.1, 0.1, 0.1);
+        add(GEO.sphere, 0xd8dde0, -0.1, 1.45, -0.27, 0.06, 0.07, 0.03); add(GEO.sphere, 0xd8dde0, 0.1, 1.45, -0.27, 0.06, 0.07, 0.03);
+        labelY = 2.2;
+      } else { // survivant générique : capsule terne
+        this.mat = new THREE.MeshLambertMaterial({ color: color || COLORS[0] });
+        const body = new THREE.Mesh(GEO.body, this.mat); body.position.y = 0.75;
+        const head = new THREE.Mesh(GEO.head, this.mat); head.position.y = 1.5;
+        this.parts.add(body, head);
+      }
+      add(GEO.nose, 0x222222, 0, 1.4, -0.24, 0.5, 0.5, 0.5);
+      this.rig.scale.setScalar(this.sc);
       this.piece = new THREE.Mesh(box(0.3, 0.3, 0.3), BASIC(0x4dd0e1)); this.piece.position.y = 2.2; this.piece.visible = false;
       this.group.add(this.piece);
+      void look;
     } else if (kt === 'slender') {
       labelY = 3.0;
       add(box(0.46, 1.1, 0.26), 0x0b0b0b, 0, 1.35, 0);
@@ -78,10 +116,13 @@ export class Avatar {
       add(box(0.16, 0.7, 0.16), 0x6b3f1d, -0.46, 0.95, 0); add(box(0.16, 0.7, 0.16), 0x6b3f1d, 0.46, 0.95, 0);
       add(box(0.18, 0.4, 0.18), 0x6b3f1d, -0.16, 0.2, 0); add(box(0.18, 0.4, 0.18), 0x6b3f1d, 0.16, 0.2, 0);
     }
-    if (killer) { // visuel de coup
+    if (killer) { // les tueurs sont nettement plus grands que les survivants
+      this.sc = (KILLERS[kt] && KILLERS[kt].scale) || 1.3;
+      this.rig.scale.setScalar(this.sc);
       const col = kt === 'slender' ? 0x050505 : kt === 'herobrine' ? 0x4dd0e1 : 0x6b3f1d;
-      this.swingMesh = new THREE.Mesh(box(kt === 'slender' ? 0.09 : 0.14, 0.09, 1), BASIC(col));
+      this.swingMesh = new THREE.Mesh(box(kt === 'slender' ? 0.12 : 0.2, 0.12, 1), BASIC(col));
       this.swingMesh.visible = false; this.group.add(this.swingMesh);
+      labelY *= this.sc;
     }
     if (name && !ghost) { this.label = labelSprite(name); this.label.position.y = labelY; this.group.add(this.label); }
     scene.add(this.group);
@@ -94,7 +135,7 @@ export class Avatar {
   setCloak(v) { if (this.eyes) this.parts.visible = !v; }   // Herobrine : seuls les yeux restent visibles
   swing(range) {
     if (!this.swingMesh) return;
-    this.swingMesh.scale.z = range; this.swingMesh.position.set(0, 1.1, -range / 2 - 0.3);
+    this.swingMesh.scale.z = range; this.swingMesh.position.set(0, 1.1 * this.sc, -range / 2 - 0.4);
     this.swingMesh.visible = true; this.swingT = 0.2;
   }
   setState(st, carried = false) {

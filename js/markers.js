@@ -11,7 +11,7 @@ function dotTexture() {
 }
 
 export class Markers {
-  constructor(scene, n = 10) {
+  constructor(scene, n = 24) {
     const tex = dotTexture();
     this.pool = []; this.i = 0;
     for (let k = 0; k < n; k++) {

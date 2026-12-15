@@ -17,7 +17,7 @@ export const SURV_SUB = [
 ];
 export const KILLER_PERKS = [
   { id: 'tracker', name: 'Pisteur', desc: 'Les survivants qui sprintent laissent des traces rouges (5 s).' },
-  { id: 'surveil', name: 'Surveillance', desc: 'Tu vois la lumière des générateurs déjà entamés.' },
+  { id: 'surveil', name: 'Surveillance', desc: 'Tu vois, même à travers les murs, les générateurs déjà entamés.' },
   { id: 'brute', name: 'Force brute', desc: 'Délai après un coup réussi réduit de 25 %.' },
   { id: 'frenzy', name: 'Frénésie', desc: '+12 % de vitesse pendant 6 s après avoir accroché un survivant.' },
   { id: 'cruel', name: 'Cruauté', desc: 'Les survivants accrochés meurent 25 % plus vite.' },
@@ -25,18 +25,28 @@ export const KILLER_PERKS = [
   { id: 'endgame', name: 'Fin de partie', desc: '+6 % de vitesse quand les portes sont ouvertes.' },
 ];
 
+import { SURVIVORS } from './characters.js';
+
+export const SURV_MAIN_BY_CHAR = (ch) => (ch === 'human' || !SURVIVORS[ch] ? SURV_MAIN : SURVIVORS[ch].mains);
+export const CHAR_SUBS = Object.values(SURVIVORS).flatMap((c) => c.subs || []);
+export const ALL_SUBS = [...SURV_SUB, ...CHAR_SUBS];
+export const findPerk = (id) => [...SURV_MAIN, ...Object.values(SURVIVORS).flatMap((c) => c.mains || []), ...ALL_SUBS, ...KILLER_PERKS].find((p) => p.id === id);
+
 const ids = (l) => new Set(l.map((p) => p.id));
-const MAIN = ids(SURV_MAIN), SUB = ids(SURV_SUB), KP = ids(KILLER_PERKS);
+const SUB = ids(ALL_SUBS), KP = ids(KILLER_PERKS);
 export const KILLER_IDS = ['slender', 'herobrine', 'freddy'];
 
-// Nettoie un équipement reçu du réseau (jamais de confiance) → { kt, kp[], sm, ss[] }
+// Nettoie un équipement reçu du réseau (jamais de confiance) → { kt, kp[], ch, sm, ss[] }
+// (les niveaux / déblocages sont gérés côté joueur : jeu entre amis, pas d'anti-triche)
 export function cleanLoadout(lo) {
   lo = lo && typeof lo === 'object' ? lo : {};
+  const ch = SURVIVORS[lo.ch] ? lo.ch : 'human';
   const uniq = (arr, ok, max) => [...new Set(Array.isArray(arr) ? arr : [])].filter((x) => ok.has(x)).slice(0, max);
   return {
     kt: KILLER_IDS.includes(lo.kt) ? lo.kt : 'slender',
     kp: uniq(lo.kp, KP, 3),
-    sm: MAIN.has(lo.sm) ? lo.sm : '',
+    ch,
+    sm: ids(SURV_MAIN_BY_CHAR(ch)).has(lo.sm) ? lo.sm : '',
     ss: uniq(lo.ss, SUB, 3),
   };
 }

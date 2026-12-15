@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { CFG, MAP } from './config.js';
 import { KILLERS } from './killers.js';
-import { SURV_MAIN, SURV_SUB, KILLER_PERKS } from './perks.js';
+import { SURV_MAIN, SURV_SUB, KILLER_PERKS, findPerk } from './perks.js';
+import { SURVIVORS } from './characters.js';
+import * as progress from './progress.js';
 import { Net } from './net.js';
 import { Sim } from './sim.js';
 import { buildWorld } from './world.js';
@@ -16,6 +18,9 @@ import { dist } from './util.js';
 
 const $ = (id) => document.getElementById(id);
 const ACTIVE = new Set(['healthy', 'injured']);
+const ACTIVE_SUBS = new Set(['firework', 'tnt', 'milk', 'decoy', 'torch']);   // sous-compétences à touche (1-3)
+const MARK_COLORS = [0x4fc3f7, 0x81c784, 0xffd54f, 0xba68c8, 0xff8a65];   // marqueurs d'aura : vifs, contrairement aux avatars
+const NOISE = { groan: 16, clang: 10, beep: 12, jingle: 14, rings: 18 };       // portée (m) à laquelle le tueur entend chaque bruit
 const ui = new UI(), net = new Net();
 
 // ---------- Rendu ----------
@@ -23,8 +28,12 @@ const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 90);
+const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 200);
 const world = buildWorld(scene);
+const monCam = new THREE.PerspectiveCamera(75, 16 / 9, 0.1, 140);
+const MON = { x: 20, y: 90, w: 480, h: 270 };   // rectangle du moniteur (px CSS), le même que l'encadré HTML
+const torch = new THREE.SpotLight(0xfff0d0, 0, 30, 0.55, 0.5, 2), torchTarget = new THREE.Object3D();
+scene.add(torch, torchTarget); torch.target = torchTarget;
 const controls = new Controls(canvas);
 const markers = new Markers(scene), scratches = new Scratches(scene);
 const sc = new SkillCheck(), osu = new Osu();
@@ -167,28 +176,31 @@ function startGame(init) {
   const killerInfo = init.players.find((p) => p.k);
   G = {
     info: new Map(), avatars: new Map(), by: new Map(), snap: null, my: { s: 'healthy', c: null, k: null, a: '', ht: 0, fr: 0, ds: 0, hs: 0, ns: 0, sl: 1, ps: 0, c1: 0, c2: 0, lg: 0, iv: 0, pi: null, dh: 0, dsu: 0 },
-    killerId: init.killer, kt: killerInfo ? killerInfo.kt : 'slender', gt: init.gt, illu: [], perks: new Set(),
+    killerId: init.killer, kt: killerInfo ? killerInfo.kt : 'slender', gt: init.gt, need: init.need || CFG.gensNeeded, illu: [], perks: new Set(),
     reveals: new Map(), spots: new Map(), alerts: new Map(), lastMark: new Map(),
-    pageList: init.pg, scT: 2, beatT: 0, dhCd: 0, dashT: 0, dashDir: null, lastEs: 0, lastFs: 0, lastAtk: 0, ghostFog: false,
+    pageList: init.pg, cams: init.cams || [], cam: 0, scT: 2, beatT: 0, dhCd: 0, dashT: 0, dashDir: null, lastEs: 0, lastFs: 0, lastAtk: 0, ghostFog: false,
+    ch: 'human', subs: [], noise: new Map(), calm: 0, shoes: false, wasRep: false, scanT: 0, scanGen: -1, beepT: 0, tickT: 0, torchOn: false, fogBase: 0, monitorOn: false,
   };
   controls.reset();
   let ci = 0;
   for (const p of init.players) {
-    const color = p.k ? 0xb71c1c : COLORS[ci++ % COLORS.length];
-    const av = new Avatar(scene, { name: p.n, killer: p.k, color, kt: p.kt });
+    const generic = COLORS[ci++ % COLORS.length];
+    const color = p.k ? 0xb71c1c : (SURVIVORS[p.ch] && p.ch !== 'human' ? SURVIVORS[p.ch].color : generic);
+    const av = new Avatar(scene, { name: p.n, killer: p.k, color, kt: p.kt, ch: p.ch });
     av.snapTo(p.x, p.z, 0);
-    G.info.set(p.i, { name: p.n, killer: p.k, color, kt: p.kt });
+    G.info.set(p.i, { name: p.n, killer: p.k, color, kt: p.kt, ch: p.ch, perks: new Set(p.pk), mark: MARK_COLORS[(ci - 1) % MARK_COLORS.length] });
     G.avatars.set(p.i, av);
-    if (p.i === myId) { controls.setPos(p.x, p.z); G.perks = new Set(p.pk); }
+    if (p.i === myId) { controls.setPos(p.x, p.z); G.perks = new Set(p.pk); G.ch = p.ch || 'human'; G.subs = p.sb || []; }
   }
   const mine = G.info.get(myId);
   for (const [id, av] of G.avatars) av.setLabel(id !== myId && !(G.info.get(id).killer && !mine.killer));
   world.reset(); world.initRound(init);
-  world.setFog(mine.killer ? CFG.fogKiller : CFG.fogSurvivor);
+  G.fogBase = mine.killer ? CFG.fogKiller : CFG.fogSurvivor;
+  world.setFog(G.fogBase);
   controls.enabled = true;
   ui.screen(null); ui.hud(true); ui.crosshair(mine.killer); ui.lockHint(!controls.locked);
   const kd = KILLERS[G.kt];
-  ui.msg(mine.killer ? `Tu es ${kd.name} : ${kd.ab1.key} = ${kd.ab1.name}, ${kd.ab2.key} = ${kd.ab2.name}.` : 'Tu es SURVIVANT : répare les générateurs' + (init.pg.length ? ', récolte les pages' : '') + ' puis fuis !');
+  ui.msg(mine.killer ? `Tu es ${kd.name} : ${kd.ab1.key} = ${kd.ab1.name}, ${kd.ab2.key} = ${kd.ab2.name}.` : `Tu es SURVIVANT : ${G.need} générateurs sur ${init.gt.length} à réparer (ils ne brillent pas, cherche-les !)` + (init.pg.length ? ', récolte les pages' : '') + ' puis fuis !');
 }
 
 function onSnapshot(s) {
@@ -201,7 +213,11 @@ function onSnapshot(s) {
     const av = G.avatars.get(p.i);
     if (!av) continue;
     av.setState(p.s, p.c !== null);
-    if (p.i !== myId) av.setTarget(p.x, p.z, p.r);
+    if (p.i !== myId) {
+      av.setTarget(p.x, p.z, p.r);
+      // Masque d'animatronique : le tueur ne voit plus le survivant masqué à plus de 7 m
+      av.setHidden(!!(mine.killer && p.mk > 0 && dist(controls.x, controls.z, p.x, p.z) > 7));
+    }
     if (!G.info.get(p.i).killer) av.setPiece(p.pi !== null);
     else av.setCloak(p.iv > 0 && p.i !== myId);
   }
@@ -216,11 +232,16 @@ function onSnapshot(s) {
   }
   const ghost = G.my.s === 'dead' || G.my.s === 'escaped';
 
-  s.g.forEach((v, i) => {
-    world.setGen(i, v);
-    const on = ghost ? v < 1 : mine.killer ? G.perks.has('surveil') && v > 0 && v < 1 : v < 1;   // lumière des générateurs
-    world.setBeam(i, on);
-  });
+  s.g.forEach((v, i) => world.setGen(i, v));
+  s.g.forEach((_, i) => world.setGenDisabled(i, s.gd.includes(i)));
+  world.setCats(s.ct);
+  const decor = [];
+  for (const [x, z] of s.gad) decor.push({ x, z, c: 0x4dd0e1, y: 0.35 });
+  if (!mine.killer) {   // pièges invisibles pour le tueur
+    for (const gi of s.fw) decor.push({ x: MAP.gens[gi][0] + 0.9, z: MAP.gens[gi][1] + 0.9, c: 0xff8a3d, y: 0.25, s: 0.8 });
+    for (const gi of s.tn) decor.push({ x: MAP.gens[gi][0] - 0.9, z: MAP.gens[gi][1] + 0.9, c: 0xd32f2f, y: 0.25, s: 0.9 });
+  }
+  world.setDecor(decor);
   s.h.forEach((v, i) => world.setHook(i, v !== null));
   world.setExit(s.eo);
   s.pg.forEach((got, i) => world.setPage(i, !!got));
@@ -241,8 +262,9 @@ function onSnapshot(s) {
     }
   }
 
+  ui.mask(!!G.my.mk);
   handleEvents(s, mine, now);
-  ui.gens(s.g.filter((v) => v >= 1).length, s.g.length, s.eo);
+  ui.gens(s.g.filter((v) => v >= 1).length, G.need, s.g.length, s.eo);
   ui.survivors(s.p.filter((p) => !G.info.get(p.i).killer).map((p) => ({
     name: G.info.get(p.i).name, color: G.info.get(p.i).color, text: STATE_LABEL[p.s] || p.s,
   })));
@@ -253,16 +275,16 @@ function handleEvents(s, mine, now) {
   for (const e of s.ev) {
     const n = nameOf(e.i), meK = mine.killer;
     switch (e.k) {
-      case 'hit': ui.msg(`${n} est blessé`); audio.hit(); break;
+      case 'hit': ui.msg(`${n} est blessé`); audio.hit(); if (e.i === myId) { G.calm = 0; G.shoes = false; if (G.perks.has('shoes')) audio.clang(); } break;
       case 'down': ui.msg(`${n} est à terre`); audio.hit(); break;
       case 'hook': ui.msg(`${n} a été accroché`); break;
       case 'unhook': ui.msg(`${n} a été décroché`); break;
       case 'dead': ui.msg(`${n} est mort`); break;
       case 'escaped': ui.msg(`${n} s'est échappé !`); break;
       case 'heal': if (e.i === myId) ui.msg('Tu es guéri'); break;
-      case 'gen': ui.msg(`Générateur réparé (${e.n}/${s.g.length})`); audio.page(); break;
+      case 'gen': ui.msg(`Générateur réparé (${Math.min(e.n, G.need)}/${G.need})`); audio.page(); break;
       case 'exit': ui.msg('Les portes de sortie sont ouvertes !'); break;
-      case 'gensdone': ui.msg('Tous les générateurs sont réparés : il manque des pages !'); break;
+      case 'gensdone': ui.msg('Assez de générateurs réparés : il manque des pages !'); break;
       case 'page': ui.msg(`${n} a récolté une page (${e.n}/${s.pg.length})`); audio.page(); break;
       case 'adrenaline': if (e.i === myId) ui.msg('Adrénaline : soin complet et sprint infini !'); break;
       case 'decisive': ui.msg(`${n} se libère du tueur !`); audio.hit(); break;
@@ -281,6 +303,35 @@ function handleEvents(s, mine, now) {
       case 'tp0': audio.tp(); break;
       case 'invis': if (meK) ui.msg('Invisible pendant 5 s'); break;
       case 'micHit': audio.hit(); break;
+      case 'noise': {   // bruits émis par les survivants, entendus par le tueur à portée
+        const p = G.by.get(e.i), range = NOISE[e.n] || 12;
+        if (!p || e.i === myId) break;
+        const near = dist(controls.x, controls.z, p.x, p.z) <= range;
+        if (meK && near) { G.noise.set(e.i, now + 700); (e.n === 'groan' ? audio.groan : e.n === 'beep' ? audio.warn : audio.clang)(); }
+        else if (!meK && e.n === 'beep' && near) audio.warn();
+        break;
+      }
+      case 'meow': {
+        const c = s.ct.find((x) => x[0] === e.n);
+        if (c && dist(controls.x, controls.z, c[1], c[2]) < 35) { audio.meow(); if (!meK) ui.msg('Un chat a repéré le tueur !'); }
+        break;
+      }
+      case 'catdead': ui.msg(`Le chat de ${n} a été tué`); audio.hit(); break;
+      case 'totem': ui.msg(`${n} se libère du crochet (Totem d'Immortalité) !`); audio.boom(); break;
+      case 'build': ui.msg(`${n} a reconstruit un générateur (un autre est tombé en panne)`); break;
+      case 'gadget': if (!meK) ui.msg(`${n} a posé un gadget de soutien`); break;
+      case 'gadgetdead': ui.msg('Un gadget a été détruit'); audio.hit(); break;
+      case 'alarm': if (meK) ui.msg('Un réveil sonne : un survivant est localisé !'); break;
+      case 'firework': audio.boom(); ui.msg(meK ? 'Un feu d\'artifice t\'a repéré !' : 'Un feu d\'artifice explose : le tueur est repéré !'); break;
+      case 'boom': audio.boom(); ui.msg(meK ? 'Un piège TNT t\'étourdit !' : `Le TNT de ${n} explose !`); break;
+      case 'milk': if (e.i === myId) ui.msg('Lait de vache : effets négatifs effacés, skill checks facilités'); break;
+      case 'fwset': case 'tntset': if (e.i === myId) ui.msg(e.k === 'fwset' ? 'Feu d\'artifice posé' : 'Générateur piégé au TNT'); break;
+      case 'decoy': if (meK) audio.laugh(); break;
+      case 'mask': if (e.i === myId) ui.msg('Masque d\'animatronique : 5 s'); break;
+      case 'miles': if (e.i === myId) ui.msg('Miles Electric : scan en cours…'); break;
+      case 'dash2': case 'dh': if (e.i === myId) audio.whoosh(); break;
+      case 'rings': audio.clang(); if (e.i === myId) ui.msg('Les anneaux ont sauté : tu as évité la chute !'); break;
+      case 'endservice': if (e.i === myId) ui.msg('Fin de service : cours vers la sortie !'); break;
     }
   }
 }
@@ -303,9 +354,13 @@ function updateHud(s, mine) {
   } else if (ACTIVE.has(my.s)) {
     const h = s.p.find((p) => p.s === 'hooked' && p.i !== myId && dist(px, pz, p.x, p.z) <= R);
     const pgi = s.pg.findIndex((got, i) => !got && pageNear(i, px, pz));
-    const gi = MAP.gens.findIndex(([x, z], i) => s.g[i] < 1 && dist(px, pz, x, z) <= R);
-    const giPiece = MAP.gens.findIndex(([x, z], i) => s.g[i] < 1 && G.gt[i] === 1 && dist(px, pz, x, z) <= CFG.deliverRange);
-    if (h) text = `Maintiens E : décrocher ${nameOf(h.i)}` + (my.a === 'unhook' ? ` (${Math.round(h.u * 100)} %)` : '');
+    const gi = MAP.gens.findIndex(([x, z], i) => s.g[i] < 1 && !s.gd.includes(i) && dist(px, pz, x, z) <= R);
+    const giPiece = MAP.gens.findIndex(([x, z], i) => s.g[i] < 1 && !s.gd.includes(i) && G.gt[i] === 1 && dist(px, pz, x, z) <= CFG.deliverRange);
+    const di = MAP.gens.findIndex(([x, z], i) => s.gd.includes(i) && s.g[i] < 1 && dist(px, pz, x, z) <= R + 1);
+    if (my.mk > 0) text = 'Masque : tu ne peux ni sprinter ni réparer';
+    else if (my.fz > 0) text = 'Scan en cours : reste immobile…';
+    else if (controls.mn) text = `Moniteur : caméra ${G.cam + 1}/${G.cams.length} (touches 1-3) — F : fermer`;
+    else if (h) text = `Maintiens E : décrocher ${nameOf(h.i)}` + (my.a === 'unhook' ? ` (${Math.round(h.u * 100)} %)` : '');
     else if (pgi >= 0) text = 'E : prendre la page';
     else if (my.pi !== null) text = giPiece >= 0 ? 'E : poser la pièce dans le générateur' : 'Apporte la pièce à un générateur à pièces';
     else if (s.pcs.some(([x, z, cb, used]) => !used && cb === null && dist(px, pz, x, z) <= CFG.pieceRange)) text = 'E : ramasser la pièce';
@@ -314,7 +369,7 @@ function updateHud(s, mine) {
       text = G.gt[gi] === 0 ? `Maintiens E : réparer (${pct} %) — ESPACE sur les skill checks`
         : G.gt[gi] === 1 ? `Pièces : ${Math.round(s.g[gi] * 5)}/5 — trouve les pièces autour et apporte-les`
           : osu.active ? `Clique les cercles ! (${pct} %) — E : arrêter` : `E : mini-jeu de précision (${pct} %)`;
-    }
+    } else if (di >= 0) text = 'Générateur hors service' + (G.perks.has('builder') && !my.mu ? ' — F : le reconstruire (un autre tombera en panne)' : '');
   }
   ui.prompt(text);
   ui.state(state, my.s === 'injured' || my.s === 'downed' || my.s === 'hooked');
@@ -331,21 +386,40 @@ function updateHud(s, mine) {
     if (G.kt === 'herobrine') extra = `Traque : niveau ${my.sl}/5 (${my.sk} pts)` + (my.sl < 2 ? ' — attaque normale au niv. 2 (la ruée marche déjà)' : '');
     if (G.kt === 'freddy') extra = my.ps ? 'Personne ne te regarde : plus rapide' : 'Un survivant te voit';
   } else {
-    for (const id of G.perks) {
-      const m = SURV_MAIN.find((k) => k.id === id), sub = SURV_SUB.find((k) => k.id === id);
-      if (m && id === 'deadhard') items.push({ ready: G.dhCd <= 0, text: `F · ${m.name} — ${G.dhCd <= 0 ? 'prêt' : Math.ceil(G.dhCd) + ' s'}` });
-      else if (m && id === 'decisive') items.push({ ready: !my.dsu, text: `F · ${m.name} — ${my.dsu ? 'utilisée' : 'prête'}` });
-      else if (m) items.push({ ready: false, text: m.name });
-      else if (sub) items.push({ ready: false, text: sub.name });
-    }
+    for (const id of G.perks) { const p = findPerk(id); if (p && isMain(p)) items.push(mainLine(p, my)); }
+    G.subs.forEach((id, i) => {
+      const p = findPerk(id);
+      if (!p) return;
+      if (!ACTIVE_SUBS.has(id)) { items.push({ ready: false, text: p.name }); return; }
+      const cd = my.sb ? my.sb[i] : 0;
+      const st = id === 'torch' ? (my.tc ? 'allumée' : 'éteinte') : cd < 0 ? 'utilisé' : cd > 0 ? Math.ceil(cd) + ' s' : 'prêt';
+      items.push({ ready: cd === 0, text: `${i + 1} · ${p.name} — ${st}` });
+    });
+    const bits = [];
+    if (G.perks.has('monitor') || G.perks.has('miles') || G.perks.has('battery')) bits.push(`Batterie : ${my.bt ?? 100} %`);
+    if (G.perks.has('rings')) bits.push(`Anneaux : ${my.rg ?? 0}`);
+    if (my.fe) bits.push('Fin de service : sprint vers la sortie !');
+    extra = [pagesTxt, ...bits].filter(Boolean).join(' · ');
   }
   ui.abil(items);
   ui.extra(extra);
 }
 
+const isMain = (p) => SURV_MAIN.some((m) => m.id === p.id) || (p.char && SURVIVORS[p.char].mains.some((m) => m.id === p.id));
+function mainLine(p, my) {
+  const cd = my.dh || 0;
+  switch (p.id) {
+    case 'deadhard': case 'tailsdash': case 'gadget': case 'mask': return { ready: cd <= 0, text: `F · ${p.name} — ${cd <= 0 ? 'prêt' : Math.ceil(cd) + ' s'}` };
+    case 'miles': return { ready: my.bt >= 100 && cd <= 0, text: `F · ${p.name} — ${my.bt >= 100 ? 'prêt' : 'batterie ' + my.bt + ' %'}` };
+    case 'monitor': return { ready: my.bt > 0, text: `F · ${p.name} — ${controls.mn ? 'ouvert' : 'batterie ' + my.bt + ' %'}` };
+    case 'totem': case 'builder': case 'decisive': return { ready: !my.mu, text: `F · ${p.name} — ${my.mu ? 'utilisé' : 'prêt'}` };
+    default: return { ready: false, text: p.name };
+  }
+}
+
 function pageNear(i, px, pz) {
   const pg = G.pageList[i];
-  return pg ? dist(px, pz, pg[0], pg[1]) <= CFG.pageRange : false;
+  return pg ? dist(px, pz, pg[0], pg[1]) <= CFG.pageRange && (px - pg[0]) * pg[2] + (pz - pg[1]) * pg[3] >= 0 : false;
 }
 
 function endGame(e) {
@@ -355,17 +429,28 @@ function endGame(e) {
   const killer = G && G.info.get(myId).killer;
   const survWin = !!e.reason || e.esc * 2 >= e.total;
   const win = killer ? !survWin : survWin;
-  ui.hud(false);
+  let extra = '';
+  if (G && !killer && e.xp && e.xp[myId] != null) {   // XP du personnage joué (mémorisée dans ce navigateur)
+    const gain = e.xp[myId];
+    if (G.ch !== 'human') {
+      const r = progress.addXp(G.ch, gain), nm = SURVIVORS[G.ch].name;
+      extra = `\n${nm} : +${gain} XP — niveau ${r.after}` + (r.after > r.before ? ' (niveau supérieur !)' : '');
+      if (r.gained.length) extra += '\nDébloqué : ' + r.gained.map((id) => (findPerk(id) || {}).name).filter(Boolean).join(', ');
+      loadout.refresh();
+    } else extra = `\n+${gain} XP (le survivant générique n'a pas de niveau)`;
+  }
+  ui.hud(false); ui.mask(false); ui.monitor(false);
   ui.end(win ? 'Victoire !' : 'Défaite…',
-    (e.reason ? e.reason + '. ' : '') + `${e.esc} survivant(s) échappé(s) · ${e.dead} mort(s)`, net.isHost);
+    (e.reason ? e.reason + '. ' : '') + `${e.esc} survivant(s) échappé(s) · ${e.dead} mort(s)` + extra, net.isHost);
 }
 
 function cleanupGame(keepSim) {
   if (!keepSim) { if (tickStop) { tickStop(); tickStop = null; } sim = null; }
   if (G) { for (const a of G.avatars.values()) a.dispose(); for (const a of G.illu) a.dispose(); G = null; }
-  sc.cancel(); osu.stop(); controls.capture = null;
+  sc.cancel(); osu.stop(); controls.capture = null; controls.mn = false; controls.digit = null;
+  ui.mask(false); ui.monitor(false); torch.intensity = 0;
   markers.begin(); markers.end(); scratches.clear();
-  world.reset(); world.setFog(0.012);
+  world.reset(); world.setFog(0.009);
   controls.enabled = false;
   if (document.exitPointerLock) document.exitPointerLock();
   ui.hud(false);
@@ -377,8 +462,16 @@ function frame() {
   requestAnimationFrame(frame);
   const dt = Math.min(clock.getDelta(), 0.1);
   if (phase === 'play' && G) playFrame(dt);
-  else if (phase !== 'end') { orbitT += dt * 0.12; camera.position.set(Math.cos(orbitT) * 42, 18, Math.sin(orbitT) * 42); camera.lookAt(0, 0, 0); }
+  else if (phase !== 'end') { orbitT += dt * 0.12; camera.position.set(Math.cos(orbitT) * 95, 38, Math.sin(orbitT) * 95); camera.lookAt(0, 0, 0); }
   renderer.render(scene, camera);
+  if (phase === 'play' && G && G.monitorOn && G.cams[G.cam]) {   // image de la caméra de surveillance (incrustée)
+    const [x, z, nx, nz] = G.cams[G.cam];
+    monCam.position.set(x + nx * 0.5, 2.5, z + nz * 0.5); monCam.lookAt(x + nx * 12, 1.2, z + nz * 12);
+    renderer.setScissorTest(true);
+    renderer.setViewport(MON.x, innerHeight - MON.y - MON.h, MON.w, MON.h); renderer.setScissor(MON.x, innerHeight - MON.y - MON.h, MON.w, MON.h);
+    renderer.render(scene, monCam);
+    renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight);
+  }
 }
 
 function playFrame(dt) {
@@ -391,34 +484,38 @@ function playFrame(dt) {
 
   // --- Mini-jeux de générateur (survivants) ---
   let gi = -1;
-  if (!killer && !ghost && !fixed && ACTIVE.has(my.s)) gi = MAP.gens.findIndex(([x, z], i) => s.g[i] < 1 && dist(controls.x, controls.z, x, z) <= CFG.interactRange);
+  if (!killer && !ghost && !fixed && ACTIVE.has(my.s)) gi = MAP.gens.findIndex(([x, z], i) => s.g[i] < 1 && !s.gd.includes(i) && dist(controls.x, controls.z, x, z) <= CFG.interactRange);
   const gt = gi >= 0 ? G.gt[gi] : -1;
   if (gt === 0 && my.a === 'repair') {
     G.scT -= dt;
-    if (!sc.active && G.scT <= 0) { sc.start(G.perks.has('lucky')); audio.warn(); }
+    if (!sc.active && G.scT <= 0) { sc.start(G.perks.has('lucky') || my.ml > 0); audio.warn(); }
   } else { if (sc.active) sc.cancel(); G.scT = 1.5 + Math.random() * 3; }
-  if (controls.es !== G.lastEs) { G.lastEs = controls.es; if (osu.active) osu.stop(); else if (gt === 2) osu.start(); }
+  if (controls.es !== G.lastEs) { G.lastEs = controls.es; if (osu.active) osu.stop(); else if (gt === 2 && !my.mk && !my.fz) osu.start(); }
   if (osu.active && gt !== 2) osu.stop();
   controls.m = osu.active; controls.capture = osu.active ? osuCapture : null;
   sc.update(dt); osu.update(dt);
 
-  // --- Touche F : compétence principale du survivant (Dur à cuire) ---
+  // --- Touche F : compétence principale du survivant (les effets serveur sont gérés par l'hôte) ---
   if (G.dhCd > 0) G.dhCd -= dt;
   if (controls.fs !== G.lastFs) {
     G.lastFs = controls.fs;
-    if (!killer && G.perks.has('deadhard') && ACTIVE.has(my.s) && !fixed && G.dhCd <= 0) {
-      G.dhCd = 45; G.dashT = 0.22;
-      G.dashDir = { dx: -Math.sin(controls.bodyR), dz: -Math.cos(controls.bodyR) };
-      audio.whoosh();
-    }
+    const can = !killer && ACTIVE.has(my.s) && !fixed && !my.fe;
+    const face = { dx: -Math.sin(controls.bodyR), dz: -Math.cos(controls.bodyR) };
+    if (can && G.dhCd <= 0 && G.perks.has('deadhard')) { G.dhCd = 45; G.dashT = 0.22; G.dashSpeed = 4 / 0.22; G.dashDir = face; audio.whoosh(); }
+    else if (can && G.dhCd <= 0 && G.perks.has('tailsdash')) { G.dhCd = 25; G.dashT = 0.3; G.dashSpeed = 6 / 0.3; G.dashDir = face; controls.stam = Math.min(controls.stam, CFG.stamMax * 0.1); audio.whoosh(); }
+    else if (can && G.perks.has('monitor')) { if (controls.mn) controls.mn = false; else if (my.bt > 0 && G.cams.length) controls.mn = true; }
   }
+  if (controls.mn && (my.bt <= 0 || !ACTIVE.has(my.s) || fixed)) controls.mn = false;
+  G.monitorOn = controls.mn;
+  controls.digit = controls.mn ? (i) => { if (i < G.cams.length) G.cam = i; } : null;
+  ui.monitor(controls.mn, `CAM ${G.cam + 1}/${G.cams.length} · batterie ${my.bt}%`);
   if (controls.atk !== G.lastAtk) {
     G.lastAtk = controls.atk;
     if (killer && G.kt === 'herobrine' && my.sl < 2) ui.msg('Niveau de traque 2 requis pour attaquer (utilise la ruée : R).');
   }
 
   // --- Déplacement ---
-  const busy = my.a === 'repair' || my.a === 'unhook' || osu.active;
+  const busy = my.a === 'repair' || my.a === 'unhook' || osu.active || controls.mn;
   let speed, mult = 1, forced = null;
   if (killer) {
     const kd = KILLERS[G.kt];
@@ -430,13 +527,14 @@ function playFrame(dt) {
     if (my.ds > 0 && !frozen) forced = { dx: -Math.sin(controls.yaw), dz: -Math.cos(controls.yaw), speed: CFG.dashSpeed };
   } else {
     speed = my.s === 'downed' ? CFG.crawlSpeed : CFG.walkSpeed;
-    if (my.hs > 0) mult = 1.4;
-    if (G.dashT > 0 && !fixed) { G.dashT -= dt; forced = { ...G.dashDir, speed: 4 / 0.22 }; }
+    mult = (my.hs > 0 ? 1.4 : 1) * (my.sw > 0 ? 0.7 : 1) * (my.td > 0 ? 0.65 : 1) * (my.fe ? 1.25 : 1);
+    if (G.dashT > 0 && !fixed) { G.dashT -= dt; forced = { ...G.dashDir, speed: G.dashSpeed }; }
   }
+  const sprintSpeed = CFG.sprintSpeed * (G.perks.has('speedpot') ? 1.06 : 1) * (G.shoes ? 1.08 : 1);
   controls.update(dt, {
-    speed, sprintSpeed: CFG.sprintSpeed, mult, forced, ghost, faceMove: !killer,
-    canMove: !fixed && !busy && !frozen,
-    canSprint: !killer && ACTIVE.has(my.s) && !fixed && !busy,
+    speed, sprintSpeed, mult, forced, ghost, faceMove: !killer, radius: killer ? CFG.killerRadius : undefined,
+    canMove: !fixed && !busy && !frozen && !(my.fz > 0),
+    canSprint: !killer && ACTIVE.has(my.s) && !fixed && !busy && !(my.mk > 0) && !(my.td > 0),
     noDrain: my.ns > 0, fleet: G.perks.has('fleet'),
   });
   ui.stamina(controls.stam / CFG.stamMax * 100, controls.exh, !killer && !ghost);
@@ -445,14 +543,40 @@ function playFrame(dt) {
   else if ((sendT += dt) >= 1 / CFG.tickRate) { sendT = 0; net.toHost({ t: 'in', ...controls.input() }); }
 
   // --- Rayon de terreur (battements de cœur) ---
+  const kp = G.by.get(G.killerId);
   if (!killer && !ghost) {
-    const kp = G.by.get(G.killerId);
     const d = kp ? dist(controls.x, controls.z, kp.x, kp.z) : 99;
-    if (d < CFG.terrorRadius) {
-      const k = 1 - d / CFG.terrorRadius;
+    let rad = CFG.terrorRadius;
+    if (G.perks.has('chaos')) {   // Détecteur de Chaos : perçoit le rayon plus tôt près d'un générateur presque fini ou d'une porte ouverte
+      let near = 99;
+      s.g.forEach((v, i) => { if (v >= 0.7 && v < 1 && !s.gd.includes(i)) near = Math.min(near, dist(controls.x, controls.z, MAP.gens[i][0], MAP.gens[i][1])); });
+      if (s.eo) for (const [x, z] of MAP.exits) near = Math.min(near, dist(controls.x, controls.z, x, z));
+      if (near < 20) rad += 14 * (1 - near / 20);
+    }
+    if (d < rad) {
+      const k = 1 - d / rad;
       G.beatT -= dt;
       if (G.beatT <= 0) { audio.beat(k); ui.fearBeat(k); G.beatT = 1.0 - 0.5 * k; }
     } else G.beatT = 0;
+    if (G.perks.has('shoes') && !G.shoes) { if (d < CFG.terrorRadius) G.calm = 0; else if ((G.calm += dt) >= 12) { G.shoes = true; ui.msg('Chaussures de vitesse : tu cours plus vite !'); } }
+    // Scanner d'énergie : aura du générateur le plus proche quand tu commences à réparer ; bip si le tueur approche
+    if (G.perks.has('scanner')) {
+      const rep = my.a === 'repair';
+      if (rep && !G.wasRep) {
+        G.scanT = 4; G.scanGen = -1; let bd = 1e9;
+        MAP.gens.forEach(([x, z], i) => { if (i === gi || s.g[i] >= 1 || s.gd.includes(i)) return; const dd = dist(controls.x, controls.z, x, z); if (dd < bd) { bd = dd; G.scanGen = i; } });
+      }
+      G.wasRep = rep; if (G.scanT > 0) G.scanT -= dt;
+      if (d < 12 && (G.beepT -= dt) <= 0) { audio.warn(); G.beepT = 1; }
+    }
+  }
+  if (killer && !ghost && (G.tickT -= dt) <= 0) {   // bruit des réparations, entendu par le tueur (plus court avec la Boîte à musique)
+    G.tickT = 1.1;
+    for (const p of s.p) {
+      if (p.a !== 'repair' || G.info.get(p.i).killer) continue;
+      const dd = dist(controls.x, controls.z, p.x, p.z);
+      if (dd <= (p.mb ? 13 : 22)) audio.tick(1 - dd / 24);
+    }
   }
 
   // --- Aura / marqueurs à travers les murs ---
@@ -468,7 +592,16 @@ function playFrame(dt) {
   if (self) self.snapTo(controls.x, controls.z, controls.bodyR);
   for (const a of G.avatars.values()) a.update(dt);
   for (const a of G.illu) a.update(dt);
-  controls.placeCamera(camera, { first: killer && !ghost, ghost });
+  controls.placeCamera(camera, { first: killer && !ghost, ghost, eye: killer ? KILLERS[G.kt].eye : undefined });
+
+  // Lampe torche (Gardien de nuit) : projecteur devant la caméra + brume un peu réduite
+  const torchOn = !!my.tc && !killer && !ghost && !(my.mk > 0);
+  torch.intensity = torchOn ? 260 : 0;
+  if (torchOn) {
+    const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
+    torch.position.copy(camera.position); torchTarget.position.copy(camera.position).addScaledVector(dir, 10);
+  }
+  if (torchOn !== G.torchOn) { G.torchOn = torchOn; if (!G.ghostFog) world.setFog(G.fogBase * (torchOn ? 0.75 : 1)); }
 }
 
 function updateMarkers(mine, ghost) {
@@ -477,18 +610,32 @@ function updateMarkers(mine, ghost) {
   if (kp && !ghost) {
     if (!mine.killer) {
       const d = dist(controls.x, controls.z, kp.x, kp.z);
-      if ((G.perks.has('observer') && d < 20) || kp.lg > 0) markers.add(kp.x, kp.z, 0xff3333);
+      if ((G.perks.has('observer') && d < 20) || kp.lg > 0 || kp.kr > 0) markers.add(kp.x, kp.z, 0xff3333);
       if (G.perks.has('bond')) {
         for (const p of s.p) {
           if (p.i === myId || G.info.get(p.i).killer || !(ACTIVE.has(p.s) || p.s === 'downed' || p.s === 'hooked')) continue;
-          if (dist(controls.x, controls.z, p.x, p.z) < 30) markers.add(p.x, p.z, G.info.get(p.i).color);
+          if (dist(controls.x, controls.z, p.x, p.z) < 30) markers.add(p.x, p.z, G.info.get(p.i).mark);
         }
       }
+      if (my.sn > 0) { // Miles Electric : survivants blessés + générateur le plus avancé
+        for (const p of s.p) if (p.i !== myId && !G.info.get(p.i).killer && (p.s === 'injured' || p.s === 'downed')) markers.add(p.x, p.z, G.info.get(p.i).mark);
+        if (!(my.nb > 0)) {
+          let best = -1, bv = -1;
+          s.g.forEach((v, i) => { if (v < 1 && !s.gd.includes(i) && v > bv) { bv = v; best = i; } });
+          if (best >= 0) markers.add(MAP.gens[best][0], MAP.gens[best][1], 0x69f0ae, 1.2);
+        }
+      }
+      if (G.scanT > 0 && G.scanGen >= 0 && !(my.nb > 0)) markers.add(MAP.gens[G.scanGen][0], MAP.gens[G.scanGen][1], 0x69f0ae, 1.2);   // Scanner d'énergie
     } else {
+      if (G.perks.has('surveil')) s.g.forEach((v, i) => { if (v > 0 && v < 1) markers.add(MAP.gens[i][0], MAP.gens[i][1], 0xffb347, 1.2); });   // Surveillance : générateurs entamés
+      for (const gi of s.dc) markers.add(MAP.gens[gi][0], MAP.gens[gi][1], 0xffffff, 1.2);                                                  // Audio leurre : fausse présence
       for (const p of s.p) {
-        if (p.i === myId || G.info.get(p.i).killer || p.s === 'dead' || p.s === 'escaped') continue;
-        const laugh = my.lg > 0 && dist(controls.x, controls.z, p.x, p.z) < CFG.laughRange;
-        if (laugh || (G.reveals.get(p.i) || 0) > now || (G.spots.get(p.i) || 0) > now) markers.add(p.x, p.z, G.info.get(p.i).color);
+        const inf = G.info.get(p.i);
+        if (p.i === myId || inf.killer || p.s === 'dead' || p.s === 'escaped') continue;
+        const d = dist(controls.x, controls.z, p.x, p.z);
+        if (p.mk > 0 && d > 7) continue;   // Masque d'animatronique : brouille les auras
+        const laugh = my.lg > 0 && d < CFG.laughRange, omen = inf.perks.has('badomen') && d < 22;
+        if (laugh || omen || p.rv > 0 || (G.noise.get(p.i) || 0) > now || (G.reveals.get(p.i) || 0) > now || (G.spots.get(p.i) || 0) > now) markers.add(p.x, p.z, omen && !laugh && !(p.rv > 0) ? 0xffa000 : inf.mark);
       }
     }
   }

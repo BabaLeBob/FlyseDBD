@@ -56,3 +56,61 @@ export const PORTRAITS = {
     <ellipse cx="60" cy="76" rx="7" ry="4.5" fill="#111"/><path d="M44 90q16 10 32 0" fill="none" stroke="#111" stroke-width="3"/>
     <path d="M48 112l12 8 12-8-4 22H52z" fill="#111"/>`),
 };
+
+// ---------- Capacités des personnages survivants ----------
+const bottle = (extra = '') => svg(`<path d="M26 8h12M28 8v14L15 47c-3 7 1 11 8 11h18c7 0 11-4 8-11L36 22V8"/><path d="M19 40h26" />${extra}`);
+const burst = () => { let s = '<circle cx="32" cy="32" r="5" fill="currentColor"/>'; for (let i = 0; i < 10; i++) { const a = (i * Math.PI) / 5, f = (n) => n.toFixed(1); s += line(f(32 + Math.cos(a) * 11), f(32 + Math.sin(a) * 11), f(32 + Math.cos(a) * 24), f(32 + Math.sin(a) * 24)); } return svg(s); };
+Object.assign(ICONS, {
+  // Alex
+  totem: svg('<path d="M32 56C10 40 6 26 14 16c6-7 15-5 18 3 3-8 12-10 18-3 8 10 4 24-18 40z" fill="currentColor" fill-opacity=".18"/><path d="M32 26v14M25 33h14"/>'),
+  cat: svg('<path d="M12 28V9l12 8h16l12-8v19c0 16-8 26-20 26S12 44 12 28z" fill="currentColor" fill-opacity=".15"/><circle cx="24" cy="30" r="2.4" fill="currentColor"/><circle cx="40" cy="30" r="2.4" fill="currentColor"/><path d="M28 40l4 3 4-3M8 36h8M48 36h8"/>'),
+  builder: svg('<path d="M14 54L40 28"/><path d="M20 16Q40 10 54 30M22 15l9 10"/>'),
+  speedpot: bottle('<path d="M33 50l-6-8h5l-4-6" stroke-width="3"/>'),
+  regenpot: bottle('<path d="M32 44v10M27 49h10" stroke-width="3"/>'),
+  firework: burst(),
+  badomen: svg('<path d="M14 8h36v36l-18-9-18 9z" fill="currentColor" fill-opacity=".15"/><path d="M32 17v12"/><circle cx="32" cy="35" r="1.6" fill="currentColor"/>'),
+  tnt: svg('<path d="M10 26h44v24H10z" fill="currentColor" fill-opacity=".15"/><path d="M22 26v24M32 26v24M42 26v24M32 26V15q6-7 12-3"/>'),
+  milk: svg('<path d="M13 22h38l-4 34H17z" fill="currentColor" fill-opacity=".15"/><path d="M18 22q14-16 28 0M16 34h32"/>'),
+  // Gardien de nuit
+  monitor: svg('<path d="M7 12h50v32H7z"/><path d="M24 56h16M32 44v12"/><circle cx="32" cy="28" r="8"/><circle cx="32" cy="28" r="2.5" fill="currentColor"/>'),
+  mask: svg('<path d="M10 12h44v22c0 12-10 20-22 20S10 46 10 34z" fill="currentColor" fill-opacity=".15"/><path d="M17 28h12M35 28h12M26 44q6 4 12 0"/>'),
+  alarm: svg('<circle cx="32" cy="36" r="19"/><path d="M32 36V23M32 36l8 5M12 12l9 7M52 12l-9 7"/>'),
+  decoy: svg('<path d="M8 25h10l13-11v36L18 39H8z" fill="currentColor" fill-opacity=".15"/><path d="M40 24q7 8 0 16M47 17q13 15 0 30"/>'),
+  battery: svg('<path d="M6 20h42v24H6z"/><path d="M48 28h8v8h-8z"/><path d="M27 23l-7 10h9l-7 10" fill="currentColor" fill-opacity=".2"/>'),
+  musicbox: svg('<path d="M26 44V15l24-6v30"/><circle cx="20" cy="44" r="6" fill="currentColor" fill-opacity=".2"/><circle cx="44" cy="39" r="6" fill="currentColor" fill-opacity=".2"/>'),
+  endservice: svg('<path d="M17 8h30M17 56h30M20 8v7q0 12 12 17-12 5-12 17v7M44 8v7q0 12-12 17 12 5 12 17v7"/>'),
+  torch: svg('<path d="M23 10h18l4 14H19z" fill="currentColor" fill-opacity=".18"/><path d="M24 24v32h16V24M32 2v4M16 6l4 4M48 6l-4 4"/>'),
+  steelnerves: svg('<path d="M8 30q6-9 12 0t12 0 12 0 12 0"/><path d="M12 54L52 10"/>'),
+  // Tails
+  tailsdash: svg('<path d="M32 32C32 16 48 12 54 22M32 32C32 48 16 52 10 42"/><circle cx="32" cy="32" r="3.5" fill="currentColor"/>'),
+  miles: svg('<path d="M12 14h40v26H12z"/><path d="M6 48h52l-4 7H10z" fill="currentColor" fill-opacity=".15"/><path d="M24 27q8-8 16 0M28 32q4-4 8 0"/>'),
+  gadget: svg('<path d="M14 28h36v24H14z" fill="currentColor" fill-opacity=".15"/><path d="M32 28V14M25 14h14M22 40h20"/>'),
+  rings: svg('<circle cx="32" cy="32" r="19" stroke-width="7"/><path d="M22 20q4-6 12-6" stroke-width="2.4"/>'),
+  wrench: svg('<path d="M44 8a11 11 0 0 0-10 15L12 45a5 5 0 0 0 8 8l22-22a11 11 0 0 0 14-11l-8 5-7-7z" fill="currentColor" fill-opacity=".15"/>'),
+  chaos: svg('<path d="M10 40a26 26 0 0 1 44 0M19 42a15 15 0 0 1 26 0"/><circle cx="32" cy="50" r="3" fill="currentColor"/><path d="M30 8l-5 9h8l-5 9"/>'),
+  shoes: svg('<path d="M8 38l11-2 8-14 8 8h13l9 6v10H8z" fill="currentColor" fill-opacity=".15"/><path d="M8 52h48M27 22l4 5M33 24l4 5"/>'),
+  scanner: svg('<circle cx="32" cy="32" r="22"/><circle cx="32" cy="32" r="10"/><path d="M32 32L50 18"/><circle cx="42" cy="40" r="2.4" fill="currentColor"/>'),
+  magshield: svg('<path d="M16 8v24a16 16 0 0 0 32 0V8H38v24a6 6 0 0 1-12 0V8z" fill="currentColor" fill-opacity=".15"/><path d="M16 15h10M38 15h10"/>'),
+});
+
+Object.assign(PORTRAITS, {
+  human: port(`
+    <ellipse cx="60" cy="40" rx="20" ry="23" fill="#8c8f86"/><path d="M38 34q22-26 44 0q-6-14-22-14t-22 14z" fill="#4e4a44"/>
+    <path d="M14 140l8-52q38-18 76 0l8 52z" fill="#5b625a"/><rect x="52" y="62" width="16" height="18" fill="#8c8f86"/>`),
+  alex: port(`
+    <rect x="18" y="94" width="84" height="46" fill="#4f7a4a"/><rect x="26" y="94" width="68" height="8" fill="#3d6039"/>
+    <rect x="30" y="18" width="60" height="64" fill="#b8906a"/><rect x="26" y="12" width="68" height="24" fill="#9a5a2a"/><rect x="26" y="30" width="10" height="34" fill="#9a5a2a"/><rect x="84" y="30" width="10" height="34" fill="#9a5a2a"/>
+    <rect x="40" y="50" width="14" height="9" fill="#fff"/><rect x="66" y="50" width="14" height="9" fill="#fff"/><rect x="44" y="52" width="7" height="7" fill="#3a6e3a"/><rect x="69" y="52" width="7" height="7" fill="#3a6e3a"/>
+    <rect x="52" y="66" width="16" height="6" fill="#9a7552"/><rect x="46" y="74" width="28" height="5" fill="#7a4a3a"/>`),
+  guard: port(`
+    <path d="M14 140l8-48q38-16 76 0l8 48z" fill="#3d3a5a"/><path d="M52 90l8 18 8-18z" fill="#ccc"/><rect x="76" y="100" width="10" height="9" fill="#b8a040"/>
+    <ellipse cx="60" cy="52" rx="20" ry="24" fill="#b8906a"/><path d="M36 42q24-20 48 0v-6q-24-22-48 0z" fill="#2c2b45"/><rect x="34" y="40" width="52" height="7" rx="3" fill="#2c2b45"/><rect x="54" y="28" width="12" height="9" fill="#b8a040"/>
+    <circle cx="52" cy="54" r="2.6" fill="#223"/><circle cx="68" cy="54" r="2.6" fill="#223"/><path d="M52 68q8 5 16 0" stroke="#7a4a3a" stroke-width="2.4" fill="none"/>`),
+  tails: port(`
+    <path d="M20 140q-18-30 6-56 14 12 8 36z" fill="#b87a3a"/><path d="M100 140q18-30-6-56-14 12-8 36z" fill="#b87a3a"/>
+    <path d="M32 78l-6-44 22 18zM88 78l6-44-22 18z" fill="#b87a3a"/><path d="M36 70l-2-22 12 10zM84 70l2-22-12 10z" fill="#e8d8c0"/>
+    <ellipse cx="60" cy="74" rx="34" ry="30" fill="#b87a3a"/><ellipse cx="60" cy="88" rx="22" ry="16" fill="#e8d8c0"/>
+    <ellipse cx="46" cy="70" rx="8" ry="10" fill="#fff"/><ellipse cx="74" cy="70" rx="8" ry="10" fill="#fff"/><circle cx="48" cy="72" r="4" fill="#3a6aa0"/><circle cx="72" cy="72" r="4" fill="#3a6aa0"/>
+    <ellipse cx="60" cy="84" rx="4" ry="3" fill="#222"/><path d="M52 94q8 5 16 0" stroke="#222" stroke-width="2.4" fill="none"/>
+    <path d="M30 138l8-34h44l8 34z" fill="#9a6a3a"/>`),
+});

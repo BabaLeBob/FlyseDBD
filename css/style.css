@@ -94,3 +94,16 @@ button.gold{background:#2a2412;border-color:#8a6d1f;color:#f2c14e}button.gold:ho
 #host-controls{display:flex;flex-direction:column;gap:8px}
 .slot:hover,.perk:hover,.tab:hover{background:transparent}
 .kcard:hover{background:linear-gradient(#1b2130,#10141c)}
+
+/* ---------- Masque d'animatronique, moniteur, niveaux ---------- */
+#maskov{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .15s;pointer-events:none}
+#maskov.on{opacity:.97}
+#monitor{position:absolute;left:20px;top:90px;width:480px;height:270px;border:3px solid #9aa3b5;box-shadow:0 0 18px rgba(0,0,0,.8),inset 0 0 40px rgba(0,255,120,.12);pointer-events:none;
+  background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 2px,transparent 2px 4px)}
+#mon-label{position:absolute;left:8px;top:6px;font:12px monospace;color:#9fffc4;text-shadow:0 0 4px #000}
+#end-text{white-space:pre-line}
+.xpbar{width:100%;height:6px;background:#232b3a;border-radius:3px;overflow:hidden}.xpbar i{display:block;height:100%;background:#f2c14e}
+.lvl{font-size:11px;color:#f2c14e}
+.perk .lock{font-size:11px;background:#10141c;border:1px solid #4a5368;border-radius:9px;padding:1px 6px;white-space:nowrap;color:#aab}
+.dia.locked{filter:grayscale(1) brightness(.55)}
+.ghost{background:transparent;border:1px solid #3a4560;color:#9aa3b5;font-size:12px;padding:6px 10px}
