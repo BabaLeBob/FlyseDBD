@@ -10,7 +10,7 @@ export class Controls {
     this.keys = {}; this.enabled = false; this.locked = false; this.onLock = () => {};
     this.capture = null;                    // { move(dx,dy), click() } : détourne la souris (mini-jeu Osu)
     this.yaw = 0; this.pitch = 0; this.x = 0; this.z = 0; this.bodyR = 0;
-    this.stam = CFG.stamMax; this.exh = false; this.stamIdle = 0; this.sprinting = false;
+    this.stamMax = CFG.stamMax; this.stam = this.stamMax; this.exh = false; this.stamIdle = 0; this.sprinting = false;
     this.reset();
 
     addEventListener('keydown', (e) => {
@@ -50,7 +50,7 @@ export class Controls {
     this.keys = {}; this.es = 0; this.atk = 0; this.a1 = 0; this.a2 = 0; this.fs = 0; this.gr = 0; this.gk = 0; this.fa = 0;
     this.u1 = 0; this.u2 = 0; this.u3 = 0; this.mn = false; this.digit = null;   // digit : détourne 1-3 (sélection de caméra du moniteur)
     this.yaw = 0; this.pitch = 0; this.bodyR = 0; this.m = false; this.capture = null;
-    this.stam = CFG.stamMax; this.exh = false; this.stamIdle = 0; this.sprinting = false;
+    this.stamMax = CFG.stamMax; this.stam = this.stamMax; this.exh = false; this.stamIdle = 0; this.sprinting = false;
   }
   setPos(x, z) { this.x = x; this.z = z; }
   input() {
@@ -90,7 +90,7 @@ export class Controls {
       if (this.stam <= 0) { this.stam = 0; this.exh = true; }
     } else {
       this.stamIdle += dt;
-      if (this.stamIdle > CFG.stamDelay) this.stam = Math.min(CFG.stamMax, this.stam + CFG.stamRegen * (o.fleet ? 1.3 : 1) * dt);
+      if (this.stamIdle > CFG.stamDelay) this.stam = Math.min(this.stamMax, this.stam + CFG.stamRegen * (o.fleet ? 1.3 : 1) * dt);
       if (this.exh && this.stam >= CFG.stamResume) this.exh = false;
     }
 

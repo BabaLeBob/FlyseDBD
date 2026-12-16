@@ -21,4 +21,11 @@ export const KILLERS = {
     ab2: { name: 'Lancer de micro', key: 'R', cd: 14, desc: 'Lance son micro en ligne droite : blesse le premier survivant touché.' },
     extra: '',
   },
+  sonic: {
+    id: 'sonic', name: 'Sonic.exe', speed: 5.2, range: 2.7, scale: 1.4, eye: 2.4, hitCd: 2.0, missCd: 1.0, dashSpeed: 17, spinTime: 0.9,
+    passive: 'Élan : plus il court sans s\'arrêter ni se cogner, plus il accélère (jusqu\'à +30 %). S\'arrêter, heurter un mur ou frapper fait retomber son élan.',
+    ab1: { name: 'Boule Tournoyante', key: 'Clic droit', cd: 22, desc: 'Se met en boule (0,6 s, tu orientes la visée) puis fonce tout droit sur 15 m : blesse le premier survivant touché.' },
+    ab2: { name: 'Anneaux maudits', key: 'R', cd: 25, desc: 'Pose un anneau maudit (3 max, 90 s). Le survivant qui le touche est révélé 6 s et ralenti 2 s.' },
+    extra: 'Attention : pendant la mise en boule, tu ne peux plus bouger ni frapper.',
+  },
 };

@@ -114,3 +114,29 @@ Object.assign(PORTRAITS, {
     <ellipse cx="60" cy="84" rx="4" ry="3" fill="#222"/><path d="M52 94q8 5 16 0" stroke="#222" stroke-width="2.4" fill="none"/>
     <path d="M30 138l8-34h44l8 34z" fill="#9a6a3a"/>`),
 });
+
+// ---------- Compétences génériques ajoutées avec Sonic.exe ----------
+Object.assign(ICONS, {
+  smokebomb: svg('<path d="M15 46a10 10 0 0 1 2-19 14 14 0 0 1 27-3 11 11 0 0 1 4 22z" fill="currentColor" fill-opacity=".15"/><path d="M20 54h26M26 59h14"/>'),
+  medkit: svg('<path d="M9 20h46v32H9z" fill="currentColor" fill-opacity=".12"/><path d="M24 20v-6h16v6M32 28v16M24 36h16"/>'),
+  endurant: svg('<path d="M6 34h12l5-13 8 25 6-17h21"/>'),
+  blueprint: svg('<path d="M9 12h46v40H9z"/><path d="M9 26h46M9 40h46M24 12v40M40 12v40"/><circle cx="40" cy="26" r="3.5" fill="currentColor"/>'),
+  solidarity: svg('<circle cx="22" cy="19" r="7"/><circle cx="42" cy="19" r="7"/><path d="M9 52v-6q0-11 13-11t13 11v6M29 52v-6q0-11 13-11t13 11v6"/>'),
+  hunter: svg('<path d="M17 7l9 50M30 5l7 54M43 9l5 48"/>'),
+  decay: svg('<path d="M10 12h44v24H10z"/><path d="M10 12h14v24H10z" fill="currentColor" fill-opacity=".25"/><path d="M32 42v14M25 49l7 7 7-7"/>'),
+  nomercy: svg('<path d="M32 5l7 32H25z" fill="currentColor" fill-opacity=".18"/><path d="M18 37h28M32 37v21"/>'),
+});
+PORTRAITS.sonic = port(`
+  <path d="M6 76L22 28 40 52 52 14 66 42 90 8 94 46 118 70 96 84z" fill="#2349d6" stroke="#0a1450" stroke-width="2"/>
+  <path d="M30 20l14 26-24-6zM96 12L84 44l22-8z" fill="#2349d6" stroke="#0a1450" stroke-width="2"/>
+  <path d="M30 22l12 18-16-2zM94 18L86 38l14-4z" fill="#f6b090"/>
+  <ellipse cx="60" cy="62" rx="40" ry="34" fill="#2349d6" stroke="#0a1450" stroke-width="2"/>
+  <ellipse cx="42" cy="54" rx="15" ry="13" fill="#050505"/><ellipse cx="78" cy="54" rx="15" ry="13" fill="#050505"/>
+  <circle cx="43" cy="54" r="2.4" fill="#ff2020"/><circle cx="77" cy="54" r="2.4" fill="#ff2020"/>
+  <path d="M40 66q-2 10-1 18M80 66q2 10 1 18" stroke="#9a1010" stroke-width="2" fill="none"/>
+  <path d="M22 70q38 18 76 0l-8 28q-30 14-60 0z" fill="#f6b090" stroke="#0a1450" stroke-width="1.5"/>
+  <path d="M30 80q30 14 60 0l-4 12q-26 10-52 0z" fill="#3a0a10"/>
+  <path d="M34 82l3 10 3-9 3 11 3-10 3 11 3-11 3 11 3-11 3 11 3-10 3 11 3-9 3 10 3-8" fill="none" stroke="#e8dc9a" stroke-width="3" stroke-linejoin="round"/>
+  <circle cx="60" cy="68" r="4" fill="#fff" stroke="#000" stroke-width="1.5"/>
+  <path d="M44 120q16 12 32 0l12 20H32z" fill="#2349d6" stroke="#0a1450" stroke-width="2"/>
+  <ellipse cx="22" cy="124" rx="12" ry="10" fill="#f4f4f4" stroke="#222" stroke-width="1.5"/><ellipse cx="98" cy="124" rx="12" ry="10" fill="#f4f4f4" stroke="#222" stroke-width="1.5"/>`);

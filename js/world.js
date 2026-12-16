@@ -146,6 +146,12 @@ export function buildWorld(scene) {
   // Objets posés (feu d'artifice, TNT, gadget, leurre…) : petite réserve de cubes colorés
   const decor = Array.from({ length: 24 }, () => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), new THREE.MeshBasicMaterial({ color: 0xffffff })); m.visible = false; scene.add(m); return m; });
 
+  // Nuages de fumée (Bombe fumigène) et anneaux maudits (Sonic.exe)
+  const smokeMat = new THREE.MeshBasicMaterial({ color: 0x9aa0aa, transparent: true, opacity: 0.55, depthWrite: false });
+  const smokes = Array.from({ length: 4 }, () => { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), smokeMat); m.visible = false; scene.add(m); return m; });
+  const ringGeoC = new THREE.TorusGeometry(0.42, 0.09, 8, 18); ringGeoC.rotateX(Math.PI / 2);
+  const cursedRings = Array.from({ length: 3 }, () => { const m = new THREE.Mesh(ringGeoC, new THREE.MeshBasicMaterial({ color: 0xffc933 })); m.visible = false; scene.add(m); return m; });
+
   // Éléments dynamiques d'une manche (pages, pièces, caméras) : créés au lancement, retirés à la fin
   const paper = paperTexture(), glow = glowTexture();
   let dyn = [], pages = [], pieces = [];
@@ -199,6 +205,8 @@ export function buildWorld(scene) {
         if (c) { g.position.set(c[1], 0, c[2]); g.rotation.y = c[3]; }
       });
     },
+    setSmokes(list) { smokes.forEach((m, i) => { const c = list[i]; m.visible = !!c; if (c) { m.position.set(c[0], c[2] * 0.45, c[1]); m.scale.setScalar(c[2]); } }); },
+    setCursed(list) { cursedRings.forEach((m, i) => { const c = list[i]; m.visible = !!c; if (c) { m.position.set(c[0], 0.35, c[1]); m.rotation.y += 0.04; } }); },
     setDecor(items) {   // items : [{ x, z, y?, c (couleur), s? (taille) }]
       decor.forEach((m, i) => {
         const it = items[i];
@@ -210,7 +218,7 @@ export function buildWorld(scene) {
     setPiece(i, x, y, z, vis) { const m = pieces[i]; if (m) { m.visible = vis; m.position.set(x, y, z); m.rotation.y += 0.02; } },
     reset() {
       gens.forEach((_, i) => { this.setGenDisabled(i, false); this.setGen(i, 0); this.setGenType(i, -1); this.setAlert(i, false); });
-      this.setCats([]); this.setDecor([]);
+      this.setCats([]); this.setDecor([]); this.setSmokes([]); this.setCursed([]);
       hooks.forEach((_, i) => this.setHook(i, false));
       this.setExit(false); this.setMic(null);
       for (const o of dyn) scene.remove(o);

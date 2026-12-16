@@ -30,7 +30,7 @@ export class Sim {
         es: 0, esSeen: 0, atk: 0, atkSeen: 0, a1: 0, a1Seen: 0, a2: 0, a2Seen: 0, fs: 0, fsSeen: 0, gr: 0, grSeen: 0, gk: 0,
         u: [0, 0, 0], uSeen: [0, 0, 0],
         carry: null, cb: null, hook: -1, hookT: 0, unhookP: 0, un: false, healT: 0, dsUsed: false, mainUsed: false, tntUsed: false,
-        piece: null, fq: 0, fa: 0, fx: sp[0], fy: sp[1], sk: 0, sl: 1, ps: false, tp: null,
+        piece: null, fq: 0, fa: 0, fx: sp[0], fy: sp[1], sk: 0, sl: 1, ps: false, tp: null, spinT: 0,
         bat: 100, torch: false, rings: 0, fast: false, locked: false, score: 0, alarmT: 0, lastFail: -99,
         groanT: 1 + Math.random() * 3, clangT: 2 + Math.random() * 4,
       };
@@ -70,7 +70,7 @@ export class Sim {
       }
     }
     this.pagesGot = 0; this.genDone = 0; this.exitOpen = false; this.gensMsg = false; this.time = 0;
-    this.illusions = []; this.proj = null; this.cats = []; this.gadgets = []; this.fireworks = []; this.tnts = []; this.decoys = [];
+    this.illusions = []; this.proj = null; this.smokes = []; this.cursed = []; this.repTick = new Set(); this.cats = []; this.gadgets = []; this.fireworks = []; this.tnts = []; this.decoys = [];
     for (const s of this.players.values()) {
       if (s.perks.has('cat')) this.cats.push({ id: this.cats.length, owner: s.id, x: s.x + 1.2, z: s.z + 1.2, r: 0, alive: true, tx: null, tz: 0, wT: 0, fleeT: 0, meowCd: 0 });
     }
@@ -157,9 +157,10 @@ export class Sim {
   }
 
   // Un survivant voit-il le tueur ? (distance + champ de vision + ligne de vue)
+  _inSmoke(x, z) { return this.smokes.some((m) => dist(m.x, m.z, x, z) < m.r); }
   _sees(s, k) {
     const dx = k.x - s.x, dz = k.z - s.z, d = Math.hypot(dx, dz);
-    if (d > CFG.seeDist) return false;
+    if (d > CFG.seeDist || this._inSmoke(s.x, s.z) || this._inSmoke(k.x, k.z)) return false;
     if (d < 0.01) return true;
     const fx = -Math.sin(s.yw), fz = -Math.cos(s.yw);
     if ((dx * fx + dz * fz) / d < CFG.seeCos) return false;
@@ -180,6 +181,7 @@ export class Sim {
   update(dt) {
     if (this.over) return;
     this.time += dt;
+    this.repTick.clear();
     const k = this.killer;
     const all = [...this.players.values()];
     const surv = all.filter((p) => !p.killer);
@@ -194,6 +196,9 @@ export class Sim {
     for (const s of surv) this._survTick(s, surv, k, dt);
     for (const s of surv) if (s.st === 'hooked' && !s.un) s.unhookP = 0;
     for (const pc of this.pieces) if (pc.cb !== null) { const h = this.players.get(pc.cb); pc.x = h.x; pc.z = h.z; }
+    if (k && k.perks.has('decay')) { // Dégradation : les générateurs entamés que personne ne répare régressent
+      this.gens.forEach((g, i) => { if (g > 0 && g < 1 && !this.disabled.has(i) && this.gtypes[i] !== 1 && !this.repTick.has(i)) this.gens[i] = Math.max(0, g - 0.0025 * dt); });
+    }
     this._projTick(dt, surv);
     this._catsTick(dt, k);
     this._trapsTick(dt, k);
@@ -213,7 +218,11 @@ export class Sim {
     if (k.es > k.esSeen) { k.esSeen = k.es; this._killerUse(k, surv); }
     if (k.carry !== null) k.act = 'carry';
 
-    if (k.ds > 0) { // ruée d'Herobrine
+    if (k.spinT > 0) { // Boule Tournoyante : à la fin de la mise en boule, il fonce
+      k.spinT -= dt;
+      if (k.spinT <= 0) { k.spinT = 0; k.ds = KILLERS.sonic.spinTime; this.ev('spinrelease', k.id); }
+    }
+    if (k.ds > 0) { // ruée (Herobrine, Sonic.exe)
       k.ds = Math.max(0, k.ds - dt);
       const fx = -Math.sin(k.r), fz = -Math.cos(k.r);
       let hit = false;
@@ -322,6 +331,11 @@ export class Sim {
       }
       case 'herobrine1': k.iv = CFG.invisTime; k[key] = cd; this.ev('invis', k.id); break;
       case 'herobrine2': k.ds = CFG.dashTime; k[key] = cd; this.ev('dash', k.id); break;
+      case 'sonic1': k.spinT = 0.6; k.fr = 0.6; k[key] = cd; this.ev('spin', k.id); break;
+      case 'sonic2':
+        this.cursed.push({ x: k.x, z: k.z, t: 90 });
+        if (this.cursed.length > 3) this.cursed.shift();
+        k[key] = cd; this.ev('ringset', k.id); break;
       case 'freddy1': k.lg = CFG.laughTime; k[key] = cd; this.ev('laugh', k.id); break;
       case 'freddy2':
         if (this.proj) return;
@@ -363,6 +377,7 @@ export class Sim {
         s.hookT = CFG.hookTime * (k.perks.has('cruel') ? 0.75 : 1) + (s.perks.has('tough') ? 30 : 0);
         s.x = hx; s.z = hz; k.carry = null; this.hooks[i] = s.id;
         if (k.perks.has('frenzy')) k.haste = 6;
+        if (k.perks.has('nomercy')) for (const o of this.players.values()) if (!o.killer && o !== s && ACTIVE.has(o.st)) o.rv = Math.max(o.rv, 4);
         this.ev('hook', s.id);
         break;
       }
@@ -401,6 +416,16 @@ export class Sim {
   _trapsTick(dt, k) {
     this.gadgets = this.gadgets.filter((g) => (g.t -= dt) > 0);
     this.decoys = this.decoys.filter((d) => (d.t -= dt) > 0);
+    this.smokes = this.smokes.filter((m) => (m.t -= dt) > 0);
+    this.cursed = this.cursed.filter((r) => (r.t -= dt) > 0);
+    for (const r of [...this.cursed]) { // anneau maudit : révèle et ralentit le survivant qui le touche
+      for (const s of this.players.values()) {
+        if (s.killer || !ACTIVE.has(s.st) || dist(s.x, s.z, r.x, r.z) > 1.3) continue;
+        s.rv = Math.max(s.rv, 6); s.slow = Math.max(s.slow, 2);
+        this.cursed.splice(this.cursed.indexOf(r), 1); this.ev('ringtrap', s.id);
+        break;
+      }
+    }
     if (!k) return;
     for (let i = this.fireworks.length - 1; i >= 0; i--) {
       const f = this.fireworks[i];
@@ -415,7 +440,7 @@ export class Sim {
       const [gx, gz] = MAP.gens[t.gi];
       if (dist(k.x, k.z, gx, gz) < 5) {
         this.tnts.splice(i, 1);
-        k.fr = Math.max(k.fr, 2); k.tp = null;
+        k.fr = Math.max(k.fr, 2); k.tp = null; k.spinT = 0;
         const o = this.players.get(t.owner);
         if (o) { o.rv = 4; this._award(o, 30); if (ACTIVE.has(o.st) && dist(o.x, o.z, gx, gz) < 4) this._hurt(o, k); }
         this.ev('boom', t.owner, t.gi);
@@ -467,7 +492,7 @@ export class Sim {
       if (h) {
         h.un = true; h.unhookP += dt * (s.perks.has('unhooker') ? 2 : 1); s.act = 'unhook';
         if (h.unhookP >= CFG.unhookTime) {
-          this.hooks[h.hook] = null; h.hook = -1; h.unhookP = 0; h.st = 'injured'; this.ev('unhook', h.id); this._award(s, 40);
+          this.hooks[h.hook] = null; h.hook = -1; h.unhookP = 0; h.st = s.perks.has('solidarity') ? 'healthy' : 'injured'; this.ev('unhook', h.id); this._award(s, 40);
         }
       } else {
         const gi = this._nearGen(s);
@@ -499,7 +524,7 @@ export class Sim {
     if (s.cb !== null && k) { // Frappe décisive
       if (has('decisive') && !s.dsUsed) {
         s.dsUsed = true; s.mainUsed = true; k.carry = null; s.cb = null; s.st = 'injured';
-        k.fr = Math.max(k.fr, 3); k.tp = null; this.ev('decisive', s.id);
+        k.fr = Math.max(k.fr, 3); k.tp = null; k.spinT = 0; this.ev('decisive', s.id);
       }
       return;
     }
@@ -519,6 +544,8 @@ export class Sim {
       const gi = this._nearGen(s, -1, 5);
       if (gi >= 0) { s.dhCd = 60; this.gadgets.push({ x: s.x, z: s.z, t: 20, owner: s.id }); this._award(s, 10); this.ev('gadget', s.id); }
     } else if (has('builder') && !s.mainUsed) this._build(s);
+    else if (has('smokebomb') && s.dhCd <= 0) { s.dhCd = 60; this.smokes.push({ x: s.x, z: s.z, t: 6, r: 4 }); this.ev('smoke', s.id); }
+    else if (has('medkit') && !s.mainUsed && s.st === 'injured') { s.mainUsed = true; s.st = 'healthy'; s.healT = 0; this.ev('heal', s.id); }
   }
 
   _build(s) { // Constructrice : réactive un générateur hors service, en désactive un autre
@@ -617,6 +644,7 @@ export class Sim {
   _progress(gi, d, s) {
     const before = this.gens[gi];
     this.gens[gi] = clamp(before + d, 0, 1);
+    if (d > 0) this.repTick.add(gi);
     if (d > 0 && s) this._award(s, d * 250);
     if (before < 1 && this.gens[gi] >= 1) this._genDone(gi);
   }
@@ -687,7 +715,7 @@ export class Sim {
         };
         if (p.killer) {
           o.c1 = r2(p.cd1); o.c2 = r2(p.cd2); o.iv = r2(p.iv); o.lg = r2(p.lg); o.fr = r2(p.fr);
-          o.ds = r2(p.ds); o.sl = p.sl; o.sk = Math.round(p.sk); o.ps = p.ps ? 1 : 0; o.kr = r2(p.kr);
+          o.ds = r2(p.ds); o.sd = r2(p.spinT); o.sl = p.sl; o.sk = Math.round(p.sk); o.ps = p.ps ? 1 : 0; o.kr = r2(p.kr);
         } else {
           o.dh = r2(p.dhCd); o.dsu = p.dsUsed ? 1 : 0; o.mu = p.mainUsed ? 1 : 0; o.bt = Math.round(p.bat);
           if (p.rv > 0) o.rv = r2(p.rv);
@@ -715,6 +743,7 @@ export class Sim {
       pj: this.proj ? [r2(this.proj.x), r2(this.proj.z)] : null,
       ct: this.cats.filter((c) => c.alive).map((c) => [c.id, r2(c.x), r2(c.z), r2(c.r), c.fleeT > 0 ? 1 : 0]),
       gad: this.gadgets.map((g) => [r2(g.x), r2(g.z)]),
+      sm: this.smokes.map((m) => [r2(m.x), r2(m.z), m.r]), cu: this.cursed.map((r) => [r2(r.x), r2(r.z)]),
       fw: this.fireworks.map((f) => f.gi), tn: this.tnts.map((t) => t.gi), dc: this.decoys.map((d) => d.gi),
       ev: this.events.splice(0),
     };

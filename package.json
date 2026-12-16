@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node tests/sim-base.test.mjs && node tests/sim-characters.test.mjs",
+    "test": "node tests/sim-base.test.mjs && node tests/sim-characters.test.mjs && node tests/sim-sonic.test.mjs",
     "serve": "npx serve ."
   }
 }

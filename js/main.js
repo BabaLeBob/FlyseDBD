@@ -179,7 +179,7 @@ function startGame(init) {
     killerId: init.killer, kt: killerInfo ? killerInfo.kt : 'slender', gt: init.gt, need: init.need || CFG.gensNeeded, illu: [], perks: new Set(),
     reveals: new Map(), spots: new Map(), alerts: new Map(), lastMark: new Map(),
     pageList: init.pg, cams: init.cams || [], cam: 0, scT: 2, beatT: 0, dhCd: 0, dashT: 0, dashDir: null, lastEs: 0, lastFs: 0, lastAtk: 0, ghostFog: false,
-    ch: 'human', subs: [], noise: new Map(), calm: 0, shoes: false, wasRep: false, scanT: 0, scanGen: -1, beepT: 0, tickT: 0, torchOn: false, fogBase: 0, monitorOn: false,
+    ch: 'human', subs: [], noise: new Map(), mom: 0, age: 0, calm: 0, shoes: false, wasRep: false, scanT: 0, scanGen: -1, beepT: 0, tickT: 0, torchOn: false, fogBase: 0, monitorOn: false,
   };
   controls.reset();
   let ci = 0;
@@ -195,6 +195,7 @@ function startGame(init) {
   const mine = G.info.get(myId);
   for (const [id, av] of G.avatars) av.setLabel(id !== myId && !(G.info.get(id).killer && !mine.killer));
   world.reset(); world.initRound(init);
+  controls.stamMax = CFG.stamMax * (G.perks.has('endurant') ? 1.4 : 1); controls.stam = controls.stamMax;   // Endurant
   G.fogBase = mine.killer ? CFG.fogKiller : CFG.fogSurvivor;
   world.setFog(G.fogBase);
   controls.enabled = true;
@@ -216,10 +217,10 @@ function onSnapshot(s) {
     if (p.i !== myId) {
       av.setTarget(p.x, p.z, p.r);
       // Masque d'animatronique : le tueur ne voit plus le survivant masqué à plus de 7 m
-      av.setHidden(!!(mine.killer && p.mk > 0 && dist(controls.x, controls.z, p.x, p.z) > 7));
+      av.setHidden(!!(mine.killer && ((p.mk > 0 && dist(controls.x, controls.z, p.x, p.z) > 7) || s.sm.some(([sx, sz, sr]) => dist(p.x, p.z, sx, sz) < sr))));   // masque ou fumée : le tueur ne voit plus le survivant
     }
     if (!G.info.get(p.i).killer) av.setPiece(p.pi !== null);
-    else av.setCloak(p.iv > 0 && p.i !== myId);
+    else { av.setCloak(p.iv > 0 && p.i !== myId); av.setSpin(p.sd > 0 || (p.ds > 0 && G.info.get(p.i).kt === 'sonic')); }
   }
   const me = G.by.get(myId);
   if (me) {
@@ -234,7 +235,7 @@ function onSnapshot(s) {
 
   s.g.forEach((v, i) => world.setGen(i, v));
   s.g.forEach((_, i) => world.setGenDisabled(i, s.gd.includes(i)));
-  world.setCats(s.ct);
+  world.setCats(s.ct); world.setSmokes(s.sm); world.setCursed(s.cu);
   const decor = [];
   for (const [x, z] of s.gad) decor.push({ x, z, c: 0x4dd0e1, y: 0.35 });
   if (!mine.killer) {   // pièges invisibles pour le tueur
@@ -327,6 +328,11 @@ function handleEvents(s, mine, now) {
       case 'milk': if (e.i === myId) ui.msg('Lait de vache : effets négatifs effacés, skill checks facilités'); break;
       case 'fwset': case 'tntset': if (e.i === myId) ui.msg(e.k === 'fwset' ? 'Feu d\'artifice posé' : 'Générateur piégé au TNT'); break;
       case 'decoy': if (meK) audio.laugh(); break;
+      case 'spin': audio.tp(); if (meK) ui.msg('Boule Tournoyante : oriente ta visée !'); break;
+      case 'spinrelease': audio.whoosh(); break;
+      case 'ringset': if (meK) ui.msg('Anneau maudit posé'); break;
+      case 'ringtrap': audio.clang(); ui.msg(meK ? `${n} a touché un anneau maudit : il est révélé !` : `${n} a touché un anneau maudit !`); break;
+      case 'smoke': audio.whoosh(); if (e.i === myId) ui.msg('Fumigène !'); break;
       case 'mask': if (e.i === myId) ui.msg('Masque d\'animatronique : 5 s'); break;
       case 'miles': if (e.i === myId) ui.msg('Miles Electric : scan en cours…'); break;
       case 'dash2': case 'dh': if (e.i === myId) audio.whoosh(); break;
@@ -384,6 +390,7 @@ function updateHud(s, mine) {
     for (const id of G.perks) { const p = KILLER_PERKS.find((k) => k.id === id); if (p) items.push({ ready: false, text: p.name }); }
     if (G.kt === 'slender') extra += ` · recharges −${Math.round((1 - Math.max(0.4, 1 - 0.15 * s.pg.filter(Boolean).length)) * 100)} %`;
     if (G.kt === 'herobrine') extra = `Traque : niveau ${my.sl}/5 (${my.sk} pts)` + (my.sl < 2 ? ' — attaque normale au niv. 2 (la ruée marche déjà)' : '');
+    if (G.kt === 'sonic') extra = `Élan : ${Math.round(G.mom * 100)} %`;
     if (G.kt === 'freddy') extra = my.ps ? 'Personne ne te regarde : plus rapide' : 'Un survivant te voit';
   } else {
     for (const id of G.perks) { const p = findPerk(id); if (p && isMain(p)) items.push(mainLine(p, my)); }
@@ -412,7 +419,8 @@ function mainLine(p, my) {
     case 'deadhard': case 'tailsdash': case 'gadget': case 'mask': return { ready: cd <= 0, text: `F · ${p.name} — ${cd <= 0 ? 'prêt' : Math.ceil(cd) + ' s'}` };
     case 'miles': return { ready: my.bt >= 100 && cd <= 0, text: `F · ${p.name} — ${my.bt >= 100 ? 'prêt' : 'batterie ' + my.bt + ' %'}` };
     case 'monitor': return { ready: my.bt > 0, text: `F · ${p.name} — ${controls.mn ? 'ouvert' : 'batterie ' + my.bt + ' %'}` };
-    case 'totem': case 'builder': case 'decisive': return { ready: !my.mu, text: `F · ${p.name} — ${my.mu ? 'utilisé' : 'prêt'}` };
+    case 'smokebomb': return { ready: cd <= 0, text: `F · ${p.name} — ${cd <= 0 ? 'prêt' : Math.ceil(cd) + ' s'}` };
+    case 'totem': case 'builder': case 'decisive': case 'medkit': return { ready: !my.mu, text: `F · ${p.name} — ${my.mu ? 'utilisé' : 'prêt'}` };
     default: return { ready: false, text: p.name };
   }
 }
@@ -512,6 +520,7 @@ function playFrame(dt) {
   if (controls.atk !== G.lastAtk) {
     G.lastAtk = controls.atk;
     if (killer && G.kt === 'herobrine' && my.sl < 2) ui.msg('Niveau de traque 2 requis pour attaquer (utilise la ruée : R).');
+    if (killer && G.kt === 'sonic') G.mom = Math.max(0, G.mom - 0.5);   // frapper casse l'élan
   }
 
   // --- Déplacement ---
@@ -524,12 +533,15 @@ function playFrame(dt) {
     if (G.kt === 'freddy' && my.ps) speed *= 1.22;
     if (my.hs > 0) speed *= 1.12;
     if (G.perks.has('endgame') && s.eo) speed *= 1.06;
-    if (my.ds > 0 && !frozen) forced = { dx: -Math.sin(controls.yaw), dz: -Math.cos(controls.yaw), speed: CFG.dashSpeed };
+    if (G.perks.has('hunter')) speed *= 1 + 0.03 * Math.min(4, s.p.filter((p) => !G.info.get(p.i).killer && (p.s === 'injured' || p.s === 'downed' || p.s === 'hooked')).length);   // Chasseur
+    if (G.kt === 'sonic') speed *= 1 + 0.3 * G.mom;   // Élan
+    if (my.ds > 0 && !frozen) forced = { dx: -Math.sin(controls.yaw), dz: -Math.cos(controls.yaw), speed: kd.dashSpeed || CFG.dashSpeed };
   } else {
     speed = my.s === 'downed' ? CFG.crawlSpeed : CFG.walkSpeed;
     mult = (my.hs > 0 ? 1.4 : 1) * (my.sw > 0 ? 0.7 : 1) * (my.td > 0 ? 0.65 : 1) * (my.fe ? 1.25 : 1);
     if (G.dashT > 0 && !fixed) { G.dashT -= dt; forced = { ...G.dashDir, speed: G.dashSpeed }; }
   }
+  const before = { x: controls.x, z: controls.z };
   const sprintSpeed = CFG.sprintSpeed * (G.perks.has('speedpot') ? 1.06 : 1) * (G.shoes ? 1.08 : 1);
   controls.update(dt, {
     speed, sprintSpeed, mult, forced, ghost, faceMove: !killer, radius: killer ? CFG.killerRadius : undefined,
@@ -537,7 +549,15 @@ function playFrame(dt) {
     canSprint: !killer && ACTIVE.has(my.s) && !fixed && !busy && !(my.mk > 0) && !(my.td > 0),
     noDrain: my.ns > 0, fleet: G.perks.has('fleet'),
   });
-  ui.stamina(controls.stam / CFG.stamMax * 100, controls.exh, !killer && !ghost);
+  ui.stamina(controls.stam / controls.stamMax * 100, controls.exh, !killer && !ghost);
+  G.age += dt;
+  if (killer && G.kt === 'sonic') { // Élan : monte en courant sans s'arrêter, retombe à l'arrêt ou contre un mur
+    const k = controls.keys, wants = !!(k.KeyW || k.KeyA || k.KeyS || k.KeyD || k.ArrowUp || k.ArrowDown || k.ArrowLeft || k.ArrowRight) && !frozen && !forced;
+    const moved = Math.hypot(controls.x - before.x, controls.z - before.z);
+    if (!wants) G.mom = Math.max(0, G.mom - dt * 1.2);
+    else if (moved < speed * dt * 0.35) G.mom = Math.max(0, G.mom - dt * 3);   // bloqué par un mur
+    else G.mom = Math.min(1, G.mom + dt / 4);
+  }
 
   if (net.isHost) { if (sim) sim.applyInput('host', controls.input()); }
   else if ((sendT += dt) >= 1 / CFG.tickRate) { sendT = 0; net.toHost({ t: 'in', ...controls.input() }); }
@@ -625,6 +645,7 @@ function updateMarkers(mine, ghost) {
           if (best >= 0) markers.add(MAP.gens[best][0], MAP.gens[best][1], 0x69f0ae, 1.2);
         }
       }
+      if (G.perks.has('blueprint') && G.age < 8 && !(my.nb > 0)) s.g.forEach((v, i) => { if (v < 1 && !s.gd.includes(i)) markers.add(MAP.gens[i][0], MAP.gens[i][1], 0x69f0ae, 1.2); });   // Plan de la carte
       if (G.scanT > 0 && G.scanGen >= 0 && !(my.nb > 0)) markers.add(MAP.gens[G.scanGen][0], MAP.gens[G.scanGen][1], 0x69f0ae, 1.2);   // Scanner d'énergie
     } else {
       if (G.perks.has('surveil')) s.g.forEach((v, i) => { if (v > 0 && v < 1) markers.add(MAP.gens[i][0], MAP.gens[i][1], 0xffb347, 1.2); });   // Surveillance : générateurs entamés

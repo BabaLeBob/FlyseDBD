@@ -31,7 +31,7 @@ Tests de logique (Node ≥ 18, aucune dépendance) : `npm test`.
 - **9 générateurs sur la carte, il suffit d'en réparer 5** (`CFG.gensNeeded`) pour ouvrir les portes. Ils n'ont **aucune lumière** : il faut les chercher.
   **2 sont « hors service »** au départ (`CFG.gensDisabled`, mets 0 pour les supprimer) ; seule Alex la Constructrice peut les réactiver.
 - 3 types de générateurs : *skill check* (E maintenu + Espace), *5 pièces* à rapporter (une à la fois), *précision souris* façon Osu.
-- **Vitesses** : marche 4,0 · sprint survivant 5,5 = vitesse de base du Slenderman ; Herobrine et Freddy 5,3 (Freddy 6,5 si personne ne le regarde ; Herobrine niv. 5 : 6,8).
+- **Vitesses** : marche 4,0 · sprint survivant 5,5 = vitesse de base du Slenderman ; Herobrine et Freddy 5,3 (Freddy 6,5 si personne ne le regarde ; Herobrine niv. 5 : 6,8) ; Sonic.exe 5,2 (jusqu'à 6,8 avec son élan).
   Un coup du tueur ralentit brièvement le survivant touché (1,2 s ; moitié moins avec le Bouclier magnétique).
 - **Rayon de terreur** (24 m) : battements de cœur + flash rouge. **Brume** très épaisse pour les survivants.
 - Les **tueurs sont nettement plus grands** (×1,45 à ×1,55) et les survivants ont des **couleurs ternes** : on ne les confond pas.
@@ -46,7 +46,7 @@ Le niveau est mémorisé **dans ton navigateur** ; le bouton « 🔓 Tout déblo
 
 | Personnage | Principales (F) | Secondaires |
 |---|---|---|
-| **Survivant** (générique, sans niveau) | Adrénaline · Dur à cuire · Sursaut · Frappe décisive | Régénération, Mécano, Pied léger, Vigilance, Esprit d'équipe, Sauveteur, Résistant, Chanceux (toujours disponibles) |
+| **Survivant** (générique, sans niveau) | Adrénaline · Dur à cuire · Sursaut · Frappe décisive · Bombe fumigène · Trousse de soin | Régénération, Mécano, Pied léger, Vigilance, Esprit d'équipe, Sauveteur, Résistant, Chanceux, Endurant, Plan de la carte, Solidarité (toujours disponibles) |
 | **Alex** (Minecraft) | Totem d'Immortalité · Amie des Félins (chat) · Constructrice | Potion de vitesse · Potion de régénération · Feu d'artifice · Mauvais présage · Bloc de TNT · Lait de vache |
 | **Gardien de nuit** (FNAF) | Moniteur de surveillance (3 caméras, batterie) · Masque d'animatronique · Réveil de 5h59 | Audio leurre · Batterie de secours · Boîte à musique · Fin de service · Lampe torche halogène · Nerfs d'acier |
 | **Tails** (Sonic) | Propulsion double queue · Miles Electric · Gadget de soutien | Anneaux d'or · Clé à molette de génie · Détecteur de Chaos · Chaussures de vitesse · Scanner d'énergie · Bouclier magnétique |
@@ -59,7 +59,10 @@ La batterie (100 %) se recharge lentement ; le moniteur en consomme ≈ 3,4 %/s,
 - **Slenderman** — 4 pages sur les murs à récolter en plus des générateurs ; chaque page réduit ses recharges de 15 %. Illusion (clic droit, 2 max) · Téléportation sur une illusion (R, 1,4 s) · tentacule (portée 4,0).
 - **Herobrine** — traque niv. 1→5 (niv. 2 : attaque normale · niv. 3 : repère 0,5 s ceux qui courent · niv. 4 : recharges −20 % · niv. 5 : très rapide). Invisibilité 5 s · Ruée à l'épée de diamant.
 - **Freddy Fazbear** — +22 % de vitesse quand personne ne le regarde. Rire (localisation mutuelle) · Lancer de micro.
-- 3 compétences de tueur au choix parmi 7. Le tueur peut **tuer le chat** d'Alex et **détruire les gadgets** de Tails d'un coup.
+- **Sonic.exe** — Passif *Élan* : il accélère tant qu'il court sans s'arrêter ni se cogner (jusqu'à +30 %) ; s'arrêter, heurter un mur ou frapper fait retomber l'élan.
+  *Boule Tournoyante* (clic droit) : mise en boule 0,6 s (immobile, tu orientes la visée) puis roulade de ~15 m qui blesse le premier survivant touché.
+  *Anneaux maudits* (R) : pose un anneau (3 max, 90 s) ; le survivant qui le touche est révélé 6 s et ralenti 2 s.
+- 3 compétences de tueur au choix parmi 10 (dont *Chasseur*, *Dégradation* et *Sans pitié*). Le tueur peut **tuer le chat** d'Alex et **détruire les gadgets** de Tails d'un coup.
 
 ## Structure
 ```

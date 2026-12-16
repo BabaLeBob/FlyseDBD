@@ -103,6 +103,24 @@ export class Avatar {
       this.eyes = new THREE.Group(); this.rig.add(this.eyes);
       add(box(0.13, 0.07, 0.02), 0xffffff, -0.11, 1.66, -0.24, 1, 1, 1, this.eyes, true);
       add(box(0.13, 0.07, 0.02), 0xffffff, 0.11, 1.66, -0.24, 1, 1, 1, this.eyes, true);
+    } else if (kt === 'sonic') { // hérisson bleu aux yeux noirs et au sourire de dents pointues
+      labelY = 2.4;
+      const BLUE = 0x2349d6, PEACH = 0xf2a888;
+      add(box(0.12, 0.7, 0.12), BLUE, -0.1, 0.45, 0); add(box(0.12, 0.7, 0.12), BLUE, 0.1, 0.45, 0);
+      add(box(0.26, 0.16, 0.44), 0x6a6a8a, -0.1, 0.08, -0.06); add(box(0.26, 0.16, 0.44), 0x6a6a8a, 0.1, 0.08, -0.06);
+      add(box(0.27, 0.06, 0.22), 0xf2f2f2, -0.1, 0.2, -0.02); add(box(0.27, 0.06, 0.22), 0xf2f2f2, 0.1, 0.2, -0.02);
+      add(GEO.sphere, BLUE, 0, 1.05, 0, 0.22, 0.4, 0.18); add(GEO.sphere, PEACH, 0, 1.05, -0.12, 0.13, 0.28, 0.1);
+      add(box(0.07, 0.68, 0.07), PEACH, -0.3, 0.95, 0); add(box(0.07, 0.68, 0.07), PEACH, 0.3, 0.95, 0);
+      add(GEO.sphere, 0xf4f4f4, -0.3, 0.55, 0, 0.11, 0.11, 0.11); add(GEO.sphere, 0xf4f4f4, 0.3, 0.55, 0, 0.11, 0.11, 0.11);
+      add(GEO.sphere, BLUE, 0, 1.65, 0, 0.34, 0.33, 0.33);
+      for (const x of [-0.26, 0, 0.26]) { const q = add(GEO.cone, BLUE, x, 1.78 - Math.abs(x) * 0.5, 0.34, 0.15, 0.75, 0.15); q.rotation.x = 1.25; q.rotation.z = x * 1.2; }
+      add(GEO.cone, BLUE, -0.2, 2.0, -0.02, 0.13, 0.32, 0.1); add(GEO.cone, BLUE, 0.2, 2.0, -0.02, 0.13, 0.32, 0.1);
+      add(GEO.sphere, PEACH, 0, 1.52, -0.22, 0.3, 0.22, 0.2);
+      add(GEO.sphere, 0x050505, -0.14, 1.72, -0.3, 0.15, 0.18, 0.05); add(GEO.sphere, 0x050505, 0.14, 1.72, -0.3, 0.15, 0.18, 0.05);
+      add(GEO.sphere, 0xff2020, -0.14, 1.72, -0.345, 0.025, 0.025, 0.02, this.parts, true); add(GEO.sphere, 0xff2020, 0.14, 1.72, -0.345, 0.025, 0.025, 0.02, this.parts, true);
+      add(GEO.sphere, 0x050505, 0, 1.6, -0.42, 0.05, 0.04, 0.04);
+      add(box(0.46, 0.13, 0.02), 0x2a0a10, 0, 1.44, -0.42);
+      for (let i = -4; i <= 4; i++) add(box(0.04, 0.11, 0.02), 0xe8dc9a, i * 0.052, 1.44, -0.435);
     } else { // freddy
       labelY = 2.5;
       add(GEO.cyl, 0x6b3f1d, 0, 0.85, 0, 0.36, 0.9, 0.34);
@@ -127,11 +145,12 @@ export class Avatar {
     if (name && !ghost) { this.label = labelSprite(name); this.label.position.y = labelY; this.group.add(this.label); }
     scene.add(this.group);
     this.tx = 0; this.tz = 0; this.tr = 0; this.tRigX = 0; this.tRigY = 0;
-    this.st = 'healthy'; this.hidden = false; this.swingT = 0;
+    this.st = 'healthy'; this.hidden = false; this.swingT = 0; this.spin = false; this.spinPrev = false;
   }
   setLabel(v) { if (this.label) this.label.visible = v; }
   setHidden(v) { this.hidden = v; }
   setPiece(v) { if (this.piece) this.piece.visible = v; }
+  setSpin(v) { this.spin = !!v; }   // Sonic.exe : mise en boule / roulade
   setCloak(v) { if (this.eyes) this.parts.visible = !v; }   // Herobrine : seuls les yeux restent visibles
   swing(range) {
     if (!this.swingMesh) return;
@@ -152,8 +171,13 @@ export class Avatar {
     g.position.x += (this.tx - g.position.x) * k;
     g.position.z += (this.tz - g.position.z) * k;
     g.rotation.y = angLerp(g.rotation.y, this.tr, k);
-    this.rig.rotation.x += (this.tRigX - this.rig.rotation.x) * k;
-    this.rig.position.y += (this.tRigY - this.rig.position.y) * k;
+    if (this.spin) { // boule qui roule
+      this.rig.rotation.x -= dt * 22; this.rig.scale.setScalar(this.sc * 0.62); this.rig.position.y = 0.75 * this.sc * 0.62 + 0.25; this.spinPrev = true;
+    } else {
+      if (this.spinPrev) { this.spinPrev = false; this.rig.rotation.x = 0; this.rig.scale.setScalar(this.sc); this.rig.position.y = 0; }
+      this.rig.rotation.x += (this.tRigX - this.rig.rotation.x) * k;
+      this.rig.position.y += (this.tRigY - this.rig.position.y) * k;
+    }
     g.visible = !this.hidden && this.st !== 'dead' && this.st !== 'escaped';
     if (this.swingT > 0 && (this.swingT -= dt) <= 0) this.swingMesh.visible = false;
   }
