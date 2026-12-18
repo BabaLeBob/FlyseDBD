@@ -1,5 +1,5 @@
 // Logique de jeu AUTORITAIRE : tourne uniquement chez l'hôte (aucune dépendance au DOM / à Three.js).
-import { CFG, MAP } from './config.js';
+import { CFG, MAP, MOLD } from './config.js';
 import { KILLERS } from './killers.js';
 import { cleanLoadout } from './perks.js';
 import { clamp, dist } from './util.js';
@@ -12,7 +12,7 @@ const BAT_DRAIN = 3.4, BAT_REGEN = 1.2;     // moniteur ≈ 30 s de batterie ; r
 const r2 = (v) => Math.round(v * 100) / 100;
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const TIMERS = ['cd', 'cd1', 'cd2', 'grT', 'haste', 'nostam', 'inv', 'fr', 'iv', 'lg', 'dhCd', 'rv', 'mask', 'frz', 'scan', 'slow', 'nb',
-  'milkT', 'tired', 'fwCd', 'decoyCd', 'milkCd', 'kr'];
+  'milkT', 'tired', 'fwCd', 'decoyCd', 'milkCd', 'kr', 'posCd'];
 
 export class Sim {
   constructor(roster, killerId) {
@@ -30,7 +30,7 @@ export class Sim {
         es: 0, esSeen: 0, atk: 0, atkSeen: 0, a1: 0, a1Seen: 0, a2: 0, a2Seen: 0, fs: 0, fsSeen: 0, gr: 0, grSeen: 0, gk: 0,
         u: [0, 0, 0], uSeen: [0, 0, 0],
         carry: null, cb: null, hook: -1, hookT: 0, unhookP: 0, un: false, healT: 0, dsUsed: false, mainUsed: false, tntUsed: false,
-        piece: null, fq: 0, fa: 0, fx: sp[0], fy: sp[1], sk: 0, sl: 1, ps: false, tp: null, spinT: 0,
+        piece: null, fq: 0, fa: 0, fx: sp[0], fy: sp[1], sk: 0, sl: 1, ps: false, tp: null, spinT: 0, form: killer && lo.kt === 'mold' ? 'blob' : '', formT: 0, monT: 0, ip: false,
         bat: 100, torch: false, rings: 0, fast: false, locked: false, score: 0, alarmT: 0, lastFail: -99,
         groanT: 1 + Math.random() * 3, clangT: 2 + Math.random() * 4,
       };
@@ -70,7 +70,8 @@ export class Sim {
       }
     }
     this.pagesGot = 0; this.genDone = 0; this.exitOpen = false; this.gensMsg = false; this.time = 0;
-    this.illusions = []; this.proj = null; this.smokes = []; this.cursed = []; this.repTick = new Set(); this.cats = []; this.gadgets = []; this.fireworks = []; this.tnts = []; this.decoys = [];
+    this.illusions = []; this.proj = null; this.smokes = []; this.cursed = []; this.repTick = new Set(); this.cats = [];
+    this.corr = 0; this.clevel = 1; this.patches = []; this.entities = []; this.corpses = []; this.entId = 0; this.corpseId = 0; this.gadgets = []; this.fireworks = []; this.tnts = []; this.decoys = [];
     for (const s of this.players.values()) {
       if (s.perks.has('cat')) this.cats.push({ id: this.cats.length, owner: s.id, x: s.x + 1.2, z: s.z + 1.2, r: 0, alive: true, tx: null, tz: 0, wT: 0, fleeT: 0, meowCd: 0 });
     }
@@ -136,7 +137,11 @@ export class Sim {
     if (p.killer) { this.over = this._result('Le tueur a quitté la partie'); return; }
     this._dropPiece(p); this._release(p);
     for (const c of this.cats) if (c.owner === id) c.alive = false;
-    p.st = 'dead';
+    this._die(p);
+  }
+  _die(s) {
+    s.st = 'dead';
+    if (this.killer && this.killer.kt === 'mold') this.corpses.push({ id: ++this.corpseId, x: s.x, z: s.z, ch: s.ch || 'human', n: s.name });
   }
 
   _release(s) {
@@ -150,7 +155,15 @@ export class Sim {
   }
   _force(p, x, z) { p.x = x; p.z = z; p.fx = x; p.fy = z; p.fq++; }
 
+  _kd(k) { const b = KILLERS[k.kt]; return k.kt === 'mold' ? { ...b, ...b.forms[k.form] } : b; }
+  _inPatch(x, z) { return this.patches.some((p) => dist(p.x, p.z, x, z) < p.r); }
+  _nearPatch(s) {
+    let best = -1, bd = 1e9;
+    this.patches.forEach((p, i) => { const d = dist(s.x, s.z, p.x, p.z); if (d < Math.max(2.5, p.r * 0.55) && d < bd) { bd = d; best = i; } });
+    return best;
+  }
   _cdMult(k) {
+    if (k.kt === 'mold') return 1 - 0.05 * (this.clevel - 1);
     if (k.kt === 'slender') return Math.max(0.4, 1 - 0.15 * this.pagesGot);
     if (k.kt === 'herobrine') return k.sl >= 4 ? 0.8 : 1;
     return 1;
@@ -174,6 +187,7 @@ export class Sim {
     if (s.perks.has('badomen')) r *= 1.3;
     if (s.perks.has('alarm') && this.need - this.genDone === 1) r *= 1.6;
     const [gx, gz] = MAP.gens[gi];
+    if (this._inPatch(gx, gz)) r *= MOLD.patchGenRate;   // générateur rongé par la moisissure
     if (this.gadgets.some((g) => dist(g.x, g.z, gx, gz) < 7 || dist(g.x, g.z, s.x, s.z) < 7)) r *= 1.25;
     return r;
   }
@@ -208,10 +222,11 @@ export class Sim {
 
   // ---------- Tueur ----------
   _killerTick(k, surv, dt) {
-    const kd = KILLERS[k.kt];
+    const kd = this._kd(k);
     if (k.atk > k.atkSeen) {
       k.atkSeen = k.atk;
-      if (k.cd <= 0 && k.carry === null && k.fr <= 0 && k.ds <= 0 && !(k.kt === 'herobrine' && k.sl < 2)) this._attack(k, surv, kd);
+      if (k.kt === 'mold' && k.form === 'blob') this.ev('nobody', k.id);   // pas de corps : pas d'attaque
+      else if (k.cd <= 0 && k.carry === null && k.fr <= 0 && k.ds <= 0 && !(k.kt === 'herobrine' && k.sl < 2)) this._attack(k, surv, kd);
     }
     if (k.a1 > k.a1Seen) { k.a1Seen = k.a1; this._ability(k, 1); }
     if (k.a2 > k.a2Seen) { k.a2Seen = k.a2; this._ability(k, 2); }
@@ -244,6 +259,7 @@ export class Sim {
         }
       }
     }
+    if (k.kt === 'mold') this._moldTick(k, surv, dt);
     if (k.kt === 'herobrine') this._stalk(k, surv, dt);
     if (k.kt === 'freddy') k.ps = !surv.some((s) => !GONE.has(s.st) && s.st !== 'hooked' && this._sees(s, k));
   }
@@ -309,10 +325,12 @@ export class Sim {
   }
 
   _ability(k, slot) {
+    if (k.kt === 'mold' && slot === 1 && (k.form === 'entity' || k.form === 'corpse')) { this._moldRelease(k); return; }   // libérer le corps, même en portant un survivant
     if (k.carry !== null || k.fr > 0 || k.ds > 0 || k.tp) return;
-    const kd = KILLERS[k.kt], ab = slot === 1 ? kd.ab1 : kd.ab2, key = slot === 1 ? 'cd1' : 'cd2';
+    const kd = this._kd(k), ab = slot === 1 ? kd.ab1 : kd.ab2, key = slot === 1 ? 'cd1' : 'cd2';
     if (k[key] > 0) return;
     const cd = ab.cd * this._cdMult(k);
+    if (k.kt === 'mold') return this._moldAbility(k, slot, cd, key);
     const fx = -Math.sin(k.r), fz = -Math.cos(k.r);
     switch (k.kt + slot) {
       case 'slender1':
@@ -359,6 +377,7 @@ export class Sim {
   }
 
   _killerUse(k, surv) {
+    if (k.kt === 'mold' && k.form === 'blob') { this._possess(k); return; }   // sans corps, E sert à posséder
     if (k.carry === null) {
       let best = null, bd = CFG.interactRange;
       for (const s of surv) {
@@ -381,6 +400,114 @@ export class Sim {
         this.ev('hook', s.id);
         break;
       }
+    }
+  }
+
+  // ---------- La Moisissure ----------
+  _levelFor(c) { return 1 + MOLD.levels.filter((t) => c >= t).length; }
+
+  _moldTick(k, surv, dt) {
+    if (k.form !== 'monster') {
+      const dead = surv.filter((s) => s.st === 'hooked' || s.st === 'dead').length;
+      this.corr = Math.min(100, this.corr + (MOLD.baseRate + MOLD.patchRate * this.patches.length + MOLD.hookRate * dead) * dt);
+      const lv = this._levelFor(this.corr);
+      if (lv > this.clevel) this.ev('clevel', null, lv);
+      this.clevel = lv;
+      if (this.corr >= 100) this._monster(k);
+    }
+    if (k.form === 'monster') { k.monT -= dt; if (k.monT <= 0) this._monsterEnd(k); }
+    if (k.form === 'entity' || k.form === 'corpse') { k.formT -= dt; if (k.formT <= 0) this._moldRelease(k); }
+
+    const rmax = 4 + 1.5 * Math.min(4, this.clevel);
+    for (const p of this.patches) { p.r = Math.min(rmax, p.r + MOLD.patchGrow * dt); if (!p._cl) p.c = Math.max(0, p.c - dt * 0.5); p._cl = false; }
+    for (const s of surv) s.ip = ACTIVE.has(s.st) && this._inPatch(s.x, s.z);
+    this._entitiesTick(k, surv, dt);
+  }
+
+  _moldAbility(k, slot, cd, key) {
+    const f = k.form;
+    if (f === 'blob') {
+      if (slot === 1) { // tache de moisissure
+        if (this.patches.length >= MOLD.patchMax[this.clevel - 1]) this.patches.shift();
+        this.patches.push({ x: k.x, z: k.z, r: 3, c: 0, _cl: false });
+        k[key] = cd; this.ev('patch', k.id);
+      } else { // mini-entité
+        if (this.entities.length >= MOLD.entMax[this.clevel - 1]) return;
+        this.entities.push({ id: ++this.entId, x: k.x, z: k.z, r: 0, t: MOLD.entLife, cd: 1, state: 'wander', tx: null, tz: 0, wT: 0 });
+        k[key] = cd; this.ev('summon', k.id);
+      }
+    } else if (f === 'entity' || f === 'corpse') {
+      if (slot === 1) this._moldRelease(k);
+    } else if (f === 'monster') {
+      if (slot === 1) { // rugissement : ralentit et révèle ceux qui sont proches
+        for (const s of this.players.values()) if (!s.killer && ACTIVE.has(s.st) && dist(s.x, s.z, k.x, k.z) < 16) { s.slow = Math.max(s.slow, 3); s.rv = Math.max(s.rv, 4); }
+        k[key] = cd; this.ev('roar', k.id);
+      } else { // cri : tous les survivants sont révélés, le monstre accélère
+        for (const s of this.players.values()) if (!s.killer && !GONE.has(s.st)) s.rv = Math.max(s.rv, 4);
+        k.haste = 4; k[key] = cd; this.ev('shriek', k.id);
+      }
+    }
+  }
+
+  _possess(k) {
+    if (k.posCd > 0 || k.carry !== null) return;
+    let best = null, bd = 3.5, kind = '';
+    for (const e of this.entities) { const d = dist(k.x, k.z, e.x, e.z); if (d < bd) { bd = d; best = e; kind = 'entity'; } }
+    if (!best && this.clevel >= 2) for (const c of this.corpses) { const d = dist(k.x, k.z, c.x, c.z); if (d < bd) { bd = d; best = c; kind = 'corpse'; } }
+    if (!best) return;
+    if (kind === 'entity') this.entities = this.entities.filter((e) => e !== best); else this.corpses = this.corpses.filter((c) => c !== best);
+    k.form = kind; k.formT = MOLD.posTime[kind]; this._force(k, best.x, best.z);
+    this.ev('possess', k.id, kind, kind === 'corpse' ? best.ch : '');
+  }
+  _moldRelease(k) { // le corps possédé pourrit : retour à la masse de moisissure
+    if (k.carry !== null) { const s = this.players.get(k.carry); if (s) s.cb = null; k.carry = null; }
+    k.form = 'blob'; k.formT = 0; k.posCd = MOLD.posCd; this.ev('unpossess', k.id);
+  }
+  _monster(k) { // corruption à 100 % : vraie forme
+    if (k.form === 'monster') return;
+    if (k.carry !== null) { const s = this.players.get(k.carry); if (s) s.cb = null; k.carry = null; }
+    k.form = 'monster'; k.monT = MOLD.monsterTime; k.formT = 0; k.fr = Math.max(k.fr, 2.5); k.tp = null; this.clevel = 5; this.corr = 100;
+    this.ev('monster', k.id);
+  }
+  _monsterEnd(k) {
+    if (k.carry !== null) { const s = this.players.get(k.carry); if (s) s.cb = null; k.carry = null; }
+    k.form = 'blob'; k.monT = 0; k.posCd = 10; this.corr = MOLD.monsterResetCorr; this.clevel = this._levelFor(this.corr);
+    this.ev('monsterend', k.id);
+  }
+
+  _entHit(s, k) { // une entité blesse un survivant sain, infecte un blessé (ne met jamais à terre)
+    if (s.inv > 0) return;
+    if (s.st === 'healthy') this._hurt(s, k);
+    else { s.slow = Math.max(s.slow, 2.5); s.rv = Math.max(s.rv, 5); s.healT = 0; this.ev('infect', s.id); }
+  }
+  _entitiesTick(k, surv, dt) {
+    for (let i = this.entities.length - 1; i >= 0; i--) {
+      const e = this.entities[i];
+      if ((e.t -= dt) <= 0) { this.entities.splice(i, 1); this.ev('entgone', k.id, e.id); continue; }
+      e.cd = Math.max(0, e.cd - dt);
+      let tgt = null, bd = MOLD.entRange;
+      for (const s of surv) {
+        if (!ACTIVE.has(s.st) || s.cb !== null) continue;
+        const d = dist(e.x, e.z, s.x, s.z);
+        if (d >= bd || (s.mask > 0 && d > 7) || this._inSmoke(s.x, s.z)) continue;
+        if (d < 8 || this._inPatch(s.x, s.z) || los(e.x, e.z, s.x, s.z)) { bd = d; tgt = s; }
+      }
+      let tx, tz, sp;
+      if (tgt) {
+        tx = tgt.x; tz = tgt.z; sp = MOLD.entSpeed; e.state = 'hunt';
+        if (bd < 1.3 && e.cd <= 0) { this._entHit(tgt, k); e.cd = MOLD.entCd; }
+      } else {
+        e.state = 'wander'; e.wT -= dt;
+        if (e.tx === null || e.wT <= 0 || dist(e.x, e.z, e.tx, e.tz) < 0.6) {
+          const a = Math.random() * Math.PI * 2, rad = 4 + Math.random() * 8;
+          e.tx = e.x + Math.cos(a) * rad; e.tz = e.z + Math.sin(a) * rad; e.wT = 4 + Math.random() * 3;
+        }
+        tx = e.tx; tz = e.tz; sp = MOLD.entWander;
+      }
+      const dx = tx - e.x, dz = tz - e.z, l = Math.hypot(dx, dz) || 1, step = sp * dt;
+      const m = moveCircle(e.x, e.z, (dx / l) * step, (dz / l) * step, 0.4);
+      if (Math.hypot(m.x - e.x, m.z - e.z) < step * 0.4) e.wT = 0;
+      e.x = m.x; e.z = m.z; e.r = Math.atan2(-dx, -dz);
     }
   }
 
@@ -464,7 +591,7 @@ export class Sim {
     if (s.cb !== null && k) { s.x = k.x; s.z = k.z; return; }
     if (s.st === 'hooked') {
       s.hookT -= dt;
-      if (s.hookT <= 0) { this.hooks[s.hook] = null; s.hook = -1; s.st = 'dead'; this.ev('dead', s.id); }
+      if (s.hookT <= 0) { this.hooks[s.hook] = null; s.hook = -1; this._die(s); this.ev('dead', s.id); }
       return;
     }
     if (!ACTIVE.has(s.st)) return;
@@ -499,6 +626,12 @@ export class Sim {
         if (gi >= 0 && this.gtypes[gi] === 0) { // skill check : progression passive
           s.act = 'repair';
           this._progress(gi, (dt / CFG.genTimeA) * this._rate(s, gi), s);
+        } else if (gi < 0) {
+          const pi = this._nearPatch(s);
+          if (pi >= 0) { // purge de la moisissure
+            const pt = this.patches[pi]; pt.c += dt; pt._cl = true; s.act = 'cleanse';
+            if (pt.c >= MOLD.cleanTime) { this.patches.splice(pi, 1); this.corr = Math.max(0, this.corr - MOLD.cleanDrop); this._award(s, 20); this.ev('cleanse', s.id); }
+          }
         }
       }
     } else if (s.m && !busy) {
@@ -650,6 +783,7 @@ export class Sim {
   }
   _genDone(gi) {
     this.gens[gi] = 1; this.genDone++;
+    if (this.killer && this.killer.kt === 'mold') this.corr = Math.max(0, this.corr - MOLD.genDrop);
     const [gx, gz] = MAP.gens[gi];
     for (const p of this.players.values()) { // Batterie de secours
       if (!p.killer && p.perks.has('battery') && ACTIVE.has(p.st) && dist(p.x, p.z, gx, gz) < 8) p.bat = Math.min(100, p.bat + 35);
@@ -715,8 +849,9 @@ export class Sim {
         };
         if (p.killer) {
           o.c1 = r2(p.cd1); o.c2 = r2(p.cd2); o.iv = r2(p.iv); o.lg = r2(p.lg); o.fr = r2(p.fr);
-          o.ds = r2(p.ds); o.sd = r2(p.spinT); o.sl = p.sl; o.sk = Math.round(p.sk); o.ps = p.ps ? 1 : 0; o.kr = r2(p.kr);
+          o.ds = r2(p.ds); o.sd = r2(p.spinT); o.sl = p.sl; o.sk = Math.round(p.sk); if (p.kt === 'mold') { o.fm = p.form; o.ft = r2(p.formT); o.mt = r2(p.monT); } o.ps = p.ps ? 1 : 0; o.kr = r2(p.kr);
         } else {
+          if (p.ip) o.ip = 1;
           o.dh = r2(p.dhCd); o.dsu = p.dsUsed ? 1 : 0; o.mu = p.mainUsed ? 1 : 0; o.bt = Math.round(p.bat);
           if (p.rv > 0) o.rv = r2(p.rv);
           if (p.mask > 0) o.mk = r2(p.mask);
@@ -741,6 +876,10 @@ export class Sim {
       pcs: this.pieces.map((p) => [r2(p.x), r2(p.z), p.cb, p.used ? 1 : 0]),
       il: this.illusions.map((i) => [r2(i.x), r2(i.z), r2(i.r)]),
       pj: this.proj ? [r2(this.proj.x), r2(this.proj.z)] : null,
+      mo: this.killer && this.killer.kt === 'mold' ? { c: r2(this.corr), l: this.clevel } : null,
+      pa: this.patches.map((p) => [r2(p.x), r2(p.z), r2(p.r), r2(p.c / MOLD.cleanTime)]),
+      en: this.entities.map((e) => [e.id, r2(e.x), r2(e.z), r2(e.r), e.state === 'hunt' ? 1 : 0]),
+      co: this.corpses.map((c) => [c.id, r2(c.x), r2(c.z), c.ch]),
       ct: this.cats.filter((c) => c.alive).map((c) => [c.id, r2(c.x), r2(c.z), r2(c.r), c.fleeT > 0 ? 1 : 0]),
       gad: this.gadgets.map((g) => [r2(g.x), r2(g.z)]),
       sm: this.smokes.map((m) => [r2(m.x), r2(m.z), m.r]), cu: this.cursed.map((r) => [r2(r.x), r2(r.z)]),

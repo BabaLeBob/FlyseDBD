@@ -28,4 +28,17 @@ export const KILLERS = {
     ab2: { name: 'Anneaux maudits', key: 'R', cd: 25, desc: 'Pose un anneau maudit (3 max, 90 s). Le survivant qui le touche est révélé 6 s et ralenti 2 s.' },
     extra: 'Attention : pendant la mise en boule, tu ne peux plus bouger ni frapper.',
   },
+  mold: {
+    id: 'mold', name: 'La Moisissure', speed: 3.8, range: 2.6, scale: 1.0, eye: 0.9, hitCd: 1.8, missCd: 1.0,
+    passive: 'Tu n\'as pas de corps : tu es une masse de moisissure qui traverse les murs. La corruption de la carte monte avec le temps (niveaux 1 à 4) : plus elle monte, plus tu poses de taches, invoques d\'entités et peux posséder de corps. À 100 % tu prends ta VRAIE FORME de monstre (90 s) : immense, très rapide, portée énorme. Les survivants freinent la corruption en finissant des générateurs (−6 %) et en purgeant des taches (E maintenu, −6 %).',
+    ab1: { name: 'Contaminer', key: 'Clic droit', cd: 14, desc: 'Pose une tache de moisissure (2 à 6 selon le niveau) qui s\'agrandit : ralentit les survivants, ronge la réparation des générateurs (−40 %) et nourrit la corruption.' },
+    ab2: { name: 'Invoquer une entité', key: 'R', cd: 18, desc: 'Invoque une mini-entité (1 à 4) qui traque les survivants 45 s : blesse un survivant sain, infecte (ralenti + révélé) un survivant blessé. Elle ne peut pas mettre à terre.' },
+    extra: 'E : posséder une entité ou un cadavre proche (cadavres : niveau 2) pour avoir un vrai corps et pouvoir frapper et mettre à terre. Sans corps, tu ne peux pas attaquer.',
+    forms: {
+      blob: { label: 'Moisissure', speed: 3.8, eye: 0.9, range: 0, ab1: { name: 'Contaminer', key: 'Clic droit', cd: 14 }, ab2: { name: 'Invoquer une entité', key: 'R', cd: 18 } },
+      entity: { label: 'Entité possédée', speed: 5.6, eye: 1.0, range: 2.2, hitCd: 1.6, missCd: 0.9, ab1: { name: 'Libérer le corps', key: 'Clic droit', cd: 0 }, ab2: { name: '—', key: 'R', cd: 0 } },
+      corpse: { label: 'Cadavre possédé', speed: 5.0, eye: 1.7, range: 2.6, hitCd: 1.7, missCd: 0.9, ab1: { name: 'Libérer le corps', key: 'Clic droit', cd: 0 }, ab2: { name: '—', key: 'R', cd: 0 } },
+      monster: { label: 'MONSTRE', speed: 6.2, eye: 4.1, range: 3.8, hitCd: 1.5, missCd: 0.8, ab1: { name: 'Rugissement', key: 'Clic droit', cd: 20 }, ab2: { name: 'Cri de la Moisissure', key: 'R', cd: 28 } },
+    },
+  },
 };

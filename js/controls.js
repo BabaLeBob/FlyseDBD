@@ -97,7 +97,7 @@ export class Controls {
     if (moving) {
       const sp = o.ghost ? CFG.ghostSpeed : (want ? o.sprintSpeed : o.speed) * (o.mult || 1);
       let p;
-      if (o.ghost) { const B = CFG.bounds - 1; p = { x: clamp(this.x + mx * sp * dt, -B, B), z: clamp(this.z + mz * sp * dt, -B, B) }; }
+      if (o.ghost || o.noclip) { const B = CFG.bounds - 1; p = { x: clamp(this.x + mx * sp * dt, -B, B), z: clamp(this.z + mz * sp * dt, -B, B) }; }
       else p = moveCircle(this.x, this.z, mx * sp * dt, mz * sp * dt, o.radius || CFG.playerRadius);
       this.x = p.x; this.z = p.z;
     }

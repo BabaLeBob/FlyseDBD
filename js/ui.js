@@ -41,6 +41,12 @@ export class UI {
     $('abil').replaceChildren(...items.map((i) => { const d = document.createElement('div'); d.textContent = i.text; d.className = i.ready ? 'ready' : ''; return d; }));
   }
   extra(t) { $('extra').textContent = t; }
+  corruption(mo, monsterLeft) {   // barre de corruption (La Moisissure), visible de tous
+    const box = $('corr'); box.hidden = !mo;
+    if (!mo) return;
+    $('corr-txt').textContent = mo.l >= 5 ? `⚠ FORME FINALE — ${Math.ceil(monsterLeft || 0)} s` : `Corruption : niveau ${mo.l}/4 — ${Math.round(mo.c)} %`;
+    $('corr-fill').style.width = mo.c + '%'; box.classList.toggle('final', mo.l >= 5);
+  }
   mask(on) { $('maskov').classList.toggle('on', !!on); }                   // masque d'animatronique : vue réduite à deux fentes
   monitor(on, label) { $('monitor').hidden = !on; if (on) $('mon-label').textContent = label; }
   fearBeat(i) {

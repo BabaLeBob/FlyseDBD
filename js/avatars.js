@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { angLerp } from './util.js';
 import { KILLERS } from './killers.js';
 import { SURVIVORS } from './characters.js';
+import { wireCreature } from './creatures.js';
 
 // Couleurs de survivants génériques : volontairement ternes (peu visibles, jamais confondues avec un tueur)
 export const COLORS = [0x6f7a6a, 0x7a6f66, 0x66707a, 0x7a6a72, 0x77735f];
@@ -121,6 +122,22 @@ export class Avatar {
       add(GEO.sphere, 0x050505, 0, 1.6, -0.42, 0.05, 0.04, 0.04);
       add(box(0.46, 0.13, 0.02), 0x2a0a10, 0, 1.44, -0.42);
       for (let i = -4; i <= 4; i++) add(box(0.04, 0.11, 0.02), 0xe8dc9a, i * 0.052, 1.44, -0.435);
+    } else if (kt === 'mold') { // 4 formes : masse de moisissure, entité possédée, cadavre possédé, vrai monstre
+      labelY = 1.4;
+      const blob = new THREE.Group();
+      const lump = (x, y, z, r, c) => { const m = new THREE.Mesh(GEO.sphere, MAT(c)); m.position.set(x, y, z); m.scale.set(r, r * 0.8, r); blob.add(m); };
+      lump(0, 0.32, 0, 0.55, 0x16160a); lump(0.38, 0.2, 0.18, 0.34, 0x5a5a14); lump(-0.42, 0.18, -0.12, 0.32, 0x16160a);
+      lump(0.1, 0.16, -0.46, 0.3, 0x5a5a14); lump(-0.2, 0.2, 0.42, 0.28, 0x16160a); lump(0.55, 0.12, -0.3, 0.2, 0x6b6a1a);
+      for (let i = 0; i < 7; i++) { const a = i * 0.9, sp = new THREE.Mesh(GEO.cone, MAT(0x0a0a06)); sp.position.set(Math.cos(a) * 0.4, 0.62, Math.sin(a) * 0.4); sp.scale.set(0.06, 0.3 + (i % 3) * 0.1, 0.06); sp.rotation.set(Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5); blob.add(sp); }
+      const corpse = new THREE.Group();
+      add(GEO.body, 0x2a2a12, 0, 0.75, 0, 1, 1, 1, corpse); add(GEO.head, 0x3a3a18, 0, 1.5, 0, 1, 1, 1, corpse);
+      add(box(0.08, 0.05, 0.02), 0xffe14a, -0.08, 1.52, -0.19, 1, 1, 1, corpse, true); add(box(0.08, 0.05, 0.02), 0xffe14a, 0.08, 1.52, -0.19, 1, 1, 1, corpse, true);
+      const ent = wireCreature(); ent.scale.setScalar(0.33);
+      this.forms = { blob, entity: ent, corpse, monster: wireCreature() };
+      this.formLabelY = { blob: 1.7, entity: 1.7, corpse: 2.3, monster: 5.0 };
+      for (const g of Object.values(this.forms)) { g.visible = false; this.rig.add(g); }
+      this.forms.monster.scale.setScalar(1.3); this.forms.blob.scale.set(1.35, 1.35, 1.35);
+      this.form = 'blob'; this.forms.blob.visible = true; this.age = 0;
     } else { // freddy
       labelY = 2.5;
       add(GEO.cyl, 0x6b3f1d, 0, 0.85, 0, 0.36, 0.9, 0.34);
@@ -137,7 +154,7 @@ export class Avatar {
     if (killer) { // les tueurs sont nettement plus grands que les survivants
       this.sc = (KILLERS[kt] && KILLERS[kt].scale) || 1.3;
       this.rig.scale.setScalar(this.sc);
-      const col = kt === 'slender' ? 0x050505 : kt === 'herobrine' ? 0x4dd0e1 : 0x6b3f1d;
+      const col = kt === 'slender' || kt === 'mold' ? 0x050505 : kt === 'herobrine' ? 0x4dd0e1 : 0x6b3f1d;
       this.swingMesh = new THREE.Mesh(box(kt === 'slender' ? 0.12 : 0.2, 0.12, 1), BASIC(col));
       this.swingMesh.visible = false; this.group.add(this.swingMesh);
       labelY *= this.sc;
@@ -150,6 +167,12 @@ export class Avatar {
   setLabel(v) { if (this.label) this.label.visible = v; }
   setHidden(v) { this.hidden = v; }
   setPiece(v) { if (this.piece) this.piece.visible = v; }
+  setForm(f) { // La Moisissure : change de corps
+    if (!this.forms || !this.forms[f] || f === this.form) return;
+    this.form = f;
+    for (const [k, g] of Object.entries(this.forms)) g.visible = k === f;
+    if (this.label) this.label.position.y = this.formLabelY[f];
+  }
   setSpin(v) { this.spin = !!v; }   // Sonic.exe : mise en boule / roulade
   setCloak(v) { if (this.eyes) this.parts.visible = !v; }   // Herobrine : seuls les yeux restent visibles
   swing(range) {
@@ -171,6 +194,7 @@ export class Avatar {
     g.position.x += (this.tx - g.position.x) * k;
     g.position.z += (this.tz - g.position.z) * k;
     g.rotation.y = angLerp(g.rotation.y, this.tr, k);
+    if (this.forms) { this.age += dt; this.forms.blob.scale.y = 1.35 * (1 + 0.08 * Math.sin(this.age * 3)); this.forms.monster.rotation.y = Math.sin(this.age * 0.8) * 0.08; }
     if (this.spin) { // boule qui roule
       this.rig.rotation.x -= dt * 22; this.rig.scale.setScalar(this.sc * 0.62); this.rig.position.y = 0.75 * this.sc * 0.62 + 0.25; this.spinPrev = true;
     } else {

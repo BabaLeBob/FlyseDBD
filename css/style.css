@@ -107,3 +107,9 @@ button.gold{background:#2a2412;border-color:#8a6d1f;color:#f2c14e}button.gold:ho
 .perk .lock{font-size:11px;background:#10141c;border:1px solid #4a5368;border-radius:9px;padding:1px 6px;white-space:nowrap;color:#aab}
 .dia.locked{filter:grayscale(1) brightness(.55)}
 .ghost{background:transparent;border:1px solid #3a4560;color:#9aa3b5;font-size:12px;padding:6px 10px}
+
+/* ---------- Corruption (La Moisissure) ---------- */
+#corr{position:absolute;top:12px;left:50%;transform:translateX(-50%);width:300px;text-align:center;font-size:13px;text-shadow:0 1px 3px #000;color:#d8d27a}
+#corr .cbar{height:7px;margin-top:4px;background:rgba(255,255,255,.14);border-radius:4px;overflow:hidden}
+#corr .cbar i{display:block;height:100%;background:linear-gradient(90deg,#6b6a1a,#c9c030)}
+#corr.final{color:#ff5a4f;font-weight:700}#corr.final .cbar i{background:#ff3b3b}

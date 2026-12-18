@@ -42,7 +42,7 @@ export const findPerk = (id) => [...SURV_MAIN, ...Object.values(SURVIVORS).flatM
 
 const ids = (l) => new Set(l.map((p) => p.id));
 const SUB = ids(ALL_SUBS), KP = ids(KILLER_PERKS);
-export const KILLER_IDS = ['slender', 'herobrine', 'freddy', 'sonic'];
+export const KILLER_IDS = ['slender', 'herobrine', 'freddy', 'sonic', 'mold'];
 
 // Nettoie un équipement reçu du réseau (jamais de confiance) → { kt, kp[], ch, sm, ss[] }
 // (les niveaux / déblocages sont gérés côté joueur : jeu entre amis, pas d'anti-triche)

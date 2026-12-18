@@ -31,7 +31,7 @@ Tests de logique (Node ≥ 18, aucune dépendance) : `npm test`.
 - **9 générateurs sur la carte, il suffit d'en réparer 5** (`CFG.gensNeeded`) pour ouvrir les portes. Ils n'ont **aucune lumière** : il faut les chercher.
   **2 sont « hors service »** au départ (`CFG.gensDisabled`, mets 0 pour les supprimer) ; seule Alex la Constructrice peut les réactiver.
 - 3 types de générateurs : *skill check* (E maintenu + Espace), *5 pièces* à rapporter (une à la fois), *précision souris* façon Osu.
-- **Vitesses** : marche 4,0 · sprint survivant 5,5 = vitesse de base du Slenderman ; Herobrine et Freddy 5,3 (Freddy 6,5 si personne ne le regarde ; Herobrine niv. 5 : 6,8) ; Sonic.exe 5,2 (jusqu'à 6,8 avec son élan).
+- **Vitesses** : marche 4,0 · sprint survivant 5,5 = vitesse de base du Slenderman ; Herobrine et Freddy 5,3 (Freddy 6,5 si personne ne le regarde ; Herobrine niv. 5 : 6,8) ; Sonic.exe 5,2 (jusqu'à 6,8 avec son élan) ; La Moisissure 3,8 en masse, 5,0-5,6 en corps possédé, 6,2 en monstre.
   Un coup du tueur ralentit brièvement le survivant touché (1,2 s ; moitié moins avec le Bouclier magnétique).
 - **Rayon de terreur** (24 m) : battements de cœur + flash rouge. **Brume** très épaisse pour les survivants.
 - Les **tueurs sont nettement plus grands** (×1,45 à ×1,55) et les survivants ont des **couleurs ternes** : on ne les confond pas.
@@ -62,6 +62,15 @@ La batterie (100 %) se recharge lentement ; le moniteur en consomme ≈ 3,4 %/s,
 - **Sonic.exe** — Passif *Élan* : il accélère tant qu'il court sans s'arrêter ni se cogner (jusqu'à +30 %) ; s'arrêter, heurter un mur ou frapper fait retomber l'élan.
   *Boule Tournoyante* (clic droit) : mise en boule 0,6 s (immobile, tu orientes la visée) puis roulade de ~15 m qui blesse le premier survivant touché.
   *Anneaux maudits* (R) : pose un anneau (3 max, 90 s) ; le survivant qui le touche est révélé 6 s et ralenti 2 s.
+- **La Moisissure** (corruption des Backrooms) — un tueur au gameplay à part. Elle n'a **pas de corps** : c'est une masse qui **traverse les murs** (3,8 m/s) et ne peut pas attaquer.
+  - **Corruption** : une jauge globale (visible de tous) monte avec le temps, avec chaque tache posée et chaque survivant accroché ou mort → niveaux 1 à 4 (à 20 / 45 / 70 %) puis **100 % = forme de monstre**.
+    Chaque niveau augmente le nombre de taches (2→6) et d'entités (1→4), élargit les taches et réduit un peu ses recharges.
+  - **Clic droit — Contaminer** : pose une tache qui grandit. Dedans, les survivants sont ralentis (−12 %), les générateurs se réparent 40 % moins vite, et elle sent ceux qui y marchent.
+  - **R — Invoquer une entité** : mini-créature de fils noirs (45 s) qui traque les survivants : blesse un survivant sain, *infecte* un blessé (ralenti + révélé) mais **ne met jamais à terre**.
+  - **E — Posséder** une entité (25 s) ou un **cadavre** de survivant (35 s, niveau 2) pour avoir un vrai corps : on peut alors frapper, mettre à terre et accrocher. Clic droit pour libérer le corps ; il pourrit à la fin du temps (délai de 20 s avant la possession suivante).
+  - **100 % : VRAIE FORME** (90 s) — géant de fils noirs, **6,2 m/s**, portée 3,8 m, frappe plus vite ; Rugissement (ralentit + révèle à 16 m) et Cri (révèle tous les survivants, +vitesse). Puis la corruption retombe à 60 %.
+  - **Contre-jeu des survivants** : finir un générateur fait reculer la corruption de 6 % ; **purger une tache** (E maintenu 5 s, hors zone de générateur) aussi.
+  - Réglages dans `js/config.js` (`MOLD`) et `js/killers.js` (`forms`).
 - 3 compétences de tueur au choix parmi 10 (dont *Chasseur*, *Dégradation* et *Sans pitié*). Le tueur peut **tuer le chat** d'Alex et **détruire les gadgets** de Tails d'un coup.
 
 ## Structure

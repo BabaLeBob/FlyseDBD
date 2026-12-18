@@ -140,3 +140,14 @@ PORTRAITS.sonic = port(`
   <circle cx="60" cy="68" r="4" fill="#fff" stroke="#000" stroke-width="1.5"/>
   <path d="M44 120q16 12 32 0l12 20H32z" fill="#2349d6" stroke="#0a1450" stroke-width="2"/>
   <ellipse cx="22" cy="124" rx="12" ry="10" fill="#f4f4f4" stroke="#222" stroke-width="1.5"/><ellipse cx="98" cy="124" rx="12" ry="10" fill="#f4f4f4" stroke="#222" stroke-width="1.5"/>`);
+
+// Portrait de La Moisissure : pièce jaune des Backrooms + créature de fils noirs
+PORTRAITS.mold = port(`
+  <rect width="120" height="140" fill="#a89a2c"/><rect y="96" width="120" height="44" fill="#8c7f22"/>
+  <path d="M0 96L18 70H102L120 96z" fill="#bfb034"/><rect x="8" y="14" width="20" height="26" fill="#2a2608"/><rect x="50" y="14" width="20" height="26" fill="#2a2608"/><rect x="92" y="14" width="20" height="26" fill="#2a2608"/>
+  <ellipse cx="60" cy="122" rx="40" ry="9" fill="#1c1a08" opacity=".8"/>
+  <g fill="none" stroke="#050505" stroke-width="2.4" stroke-linecap="round">
+    <path d="M60 52L26 124M60 52L60 126M60 52L94 124"/><path d="M26 124l-8 6M26 124l-2 8M26 124l6 7M94 124l8 6M94 124l2 8M94 124l-6 7M60 126l-4 7M60 126l4 7"/>
+    <path d="M60 52q-6 22-24 36M60 52q8 20 26 32" stroke-width="1.6"/>
+  </g>
+  <g fill="none" stroke="#050505" stroke-width="3.2" stroke-linecap="round"><path d="M44 36q4-16 22-12t8 18-24 6-10-14q6-10 20-6"/><path d="M50 30q14-8 20 4t-12 14-14-10"/><circle cx="60" cy="38" r="12"/></g>`);

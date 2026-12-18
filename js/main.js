@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CFG, MAP } from './config.js';
+import { CFG, MAP, MOLD } from './config.js';
 import { KILLERS } from './killers.js';
 import { SURV_MAIN, SURV_SUB, KILLER_PERKS, findPerk } from './perks.js';
 import { SURVIVORS } from './characters.js';
@@ -220,7 +220,7 @@ function onSnapshot(s) {
       av.setHidden(!!(mine.killer && ((p.mk > 0 && dist(controls.x, controls.z, p.x, p.z) > 7) || s.sm.some(([sx, sz, sr]) => dist(p.x, p.z, sx, sz) < sr))));   // masque ou fumée : le tueur ne voit plus le survivant
     }
     if (!G.info.get(p.i).killer) av.setPiece(p.pi !== null);
-    else { av.setCloak(p.iv > 0 && p.i !== myId); av.setSpin(p.sd > 0 || (p.ds > 0 && G.info.get(p.i).kt === 'sonic')); }
+    else { if (p.fm) av.setForm(p.fm); av.setCloak(p.iv > 0 && p.i !== myId); av.setSpin(p.sd > 0 || (p.ds > 0 && G.info.get(p.i).kt === 'sonic')); }
   }
   const me = G.by.get(myId);
   if (me) {
@@ -236,6 +236,7 @@ function onSnapshot(s) {
   s.g.forEach((v, i) => world.setGen(i, v));
   s.g.forEach((_, i) => world.setGenDisabled(i, s.gd.includes(i)));
   world.setCats(s.ct); world.setSmokes(s.sm); world.setCursed(s.cu);
+  world.setPatches(s.pa); world.setEntities(s.en); world.setCorpses(s.co); world.setCorruption(s.mo ? s.mo.c / 100 : 0);
   const decor = [];
   for (const [x, z] of s.gad) decor.push({ x, z, c: 0x4dd0e1, y: 0.35 });
   if (!mine.killer) {   // pièges invisibles pour le tueur
@@ -266,6 +267,7 @@ function onSnapshot(s) {
   ui.mask(!!G.my.mk);
   handleEvents(s, mine, now);
   ui.gens(s.g.filter((v) => v >= 1).length, G.need, s.g.length, s.eo);
+  ui.corruption(s.mo, (G.by.get(G.killerId) || {}).mt);
   ui.survivors(s.p.filter((p) => !G.info.get(p.i).killer).map((p) => ({
     name: G.info.get(p.i).name, color: G.info.get(p.i).color, text: STATE_LABEL[p.s] || p.s,
   })));
@@ -292,7 +294,7 @@ function handleEvents(s, mine, now) {
       case 'deliver': if (e.i === myId) audio.good(); break;
       case 'swing': {
         const av = G.avatars.get(e.i), inf = G.info.get(e.i);
-        if (av && inf) av.swing(KILLERS[inf.kt].range);
+        if (av && inf) { const kdd = KILLERS[inf.kt], fm = (G.by.get(e.i) || {}).fm; av.swing(kdd.forms && kdd.forms[fm] ? kdd.forms[fm].range : kdd.range); }
         audio.whoosh(); break;
       }
       case 'alert': if (meK) { ui.msg('Un survivant a raté un test : générateur localisé !'); G.alerts.set(e.n, 4); audio.warn(); } break;
@@ -328,6 +330,18 @@ function handleEvents(s, mine, now) {
       case 'milk': if (e.i === myId) ui.msg('Lait de vache : effets négatifs effacés, skill checks facilités'); break;
       case 'fwset': case 'tntset': if (e.i === myId) ui.msg(e.k === 'fwset' ? 'Feu d\'artifice posé' : 'Générateur piégé au TNT'); break;
       case 'decoy': if (meK) audio.laugh(); break;
+      case 'clevel': ui.msg(`La corruption atteint le niveau ${e.n} !`); audio.boom(); break;
+      case 'patch': if (meK) ui.msg('Tache de moisissure posée'); break;
+      case 'summon': if (meK) ui.msg('Entité invoquée'); break;
+      case 'nobody': if (meK) ui.msg('Tu n\'as pas de corps : possède une entité ou un cadavre proche avec E.'); break;
+      case 'infect': ui.msg(`${n} est infecté par une entité (ralenti, révélé)`); audio.hit(); break;
+      case 'cleanse': ui.msg(`${n} a purgé une tache de moisissure`); audio.page(); break;
+      case 'possess': ui.msg(e.n === 'corpse' ? 'La Moisissure possède un cadavre !' : 'La Moisissure possède une entité !'); audio.boom(); break;
+      case 'unpossess': if (meK) ui.msg('Le corps pourrit : tu redeviens moisissure.'); break;
+      case 'monster': ui.msg('⚠ LA MOISISSURE PREND SA VRAIE FORME !'); audio.boom(); audio.laugh(); break;
+      case 'monsterend': ui.msg('Le monstre s\'effondre : la corruption recule.'); break;
+      case 'roar': audio.boom(); break;
+      case 'shriek': audio.laugh(); if (!meK) ui.msg('Un cri te révèle au monstre !'); break;
       case 'spin': audio.tp(); if (meK) ui.msg('Boule Tournoyante : oriente ta visée !'); break;
       case 'spinrelease': audio.whoosh(); break;
       case 'ringset': if (meK) ui.msg('Anneau maudit posé'); break;
@@ -350,9 +364,15 @@ function updateHud(s, mine) {
   else if (my.s === 'escaped') state = 'Tu t\'es échappé !';
   else if (my.s === 'hooked') state = `Accroché — mort dans ${Math.ceil(my.ht)} s`;
   else if (my.s === 'downed') state = my.c !== null ? 'Le tueur te porte…' : 'À terre — rampe !';
-  else if (mine.killer && my.fr > 0) state = G.kt === 'slender' ? 'Téléportation…' : 'Étourdi !';
+  else if (mine.killer && my.fr > 0) state = G.kt === 'slender' ? 'Téléportation…' : G.kt === 'mold' ? 'Transformation…' : 'Étourdi !';
+  else if (my.ip) state = 'Tu es dans la moisissure : ralenti';
 
-  if (mine.killer) {
+  if (mine.killer && G.kt === 'mold' && (my.fm || 'blob') === 'blob') {
+    const lv = s.mo ? s.mo.l : 1;
+    if (s.en.some(([, x, z]) => dist(px, pz, x, z) <= 3.5)) text = 'E : posséder l\'entité';
+    else if (lv >= 2 && s.co.some(([, x, z]) => dist(px, pz, x, z) <= 3.5)) text = 'E : posséder le cadavre';
+    else if (my.fr > 0) text = '';
+  } else if (mine.killer) {
     if (my.k !== null) {
       const near = MAP.hooks.some(([x, z], i) => s.h[i] === null && dist(px, pz, x, z) <= R);
       text = near ? 'E : accrocher le survivant' : 'Porte le survivant jusqu\'à un crochet';
@@ -363,6 +383,7 @@ function updateHud(s, mine) {
     const gi = MAP.gens.findIndex(([x, z], i) => s.g[i] < 1 && !s.gd.includes(i) && dist(px, pz, x, z) <= R);
     const giPiece = MAP.gens.findIndex(([x, z], i) => s.g[i] < 1 && !s.gd.includes(i) && G.gt[i] === 1 && dist(px, pz, x, z) <= CFG.deliverRange);
     const di = MAP.gens.findIndex(([x, z], i) => s.gd.includes(i) && s.g[i] < 1 && dist(px, pz, x, z) <= R + 1);
+    const pi = (s.pa || []).findIndex(([x, z, r]) => dist(px, pz, x, z) < Math.max(2.5, r * 0.55));
     if (my.mk > 0) text = 'Masque : tu ne peux ni sprinter ni réparer';
     else if (my.fz > 0) text = 'Scan en cours : reste immobile…';
     else if (controls.mn) text = `Moniteur : caméra ${G.cam + 1}/${G.cams.length} (touches 1-3) — F : fermer`;
@@ -376,6 +397,7 @@ function updateHud(s, mine) {
         : G.gt[gi] === 1 ? `Pièces : ${Math.round(s.g[gi] * 5)}/5 — trouve les pièces autour et apporte-les`
           : osu.active ? `Clique les cercles ! (${pct} %) — E : arrêter` : `E : mini-jeu de précision (${pct} %)`;
     } else if (di >= 0) text = 'Générateur hors service' + (G.perks.has('builder') && !my.mu ? ' — F : le reconstruire (un autre tombera en panne)' : '');
+    else if (pi >= 0) text = `Maintiens E : purger la moisissure (${Math.round(s.pa[pi][3] * 100)} %)`;
   }
   ui.prompt(text);
   ui.state(state, my.s === 'injured' || my.s === 'downed' || my.s === 'hooked');
@@ -385,12 +407,14 @@ function updateHud(s, mine) {
   const pagesTxt = s.pg.length ? `Pages : ${s.pg.filter(Boolean).length}/${s.pg.length}` : '';
   let extra = pagesTxt;
   if (mine.killer) {
-    items.push({ ready: my.c1 <= 0, text: `${kd.ab1.key} · ${kd.ab1.name} — ${my.c1 <= 0 ? 'prêt' : Math.ceil(my.c1) + ' s'}` });
-    items.push({ ready: my.c2 <= 0, text: `${kd.ab2.key} · ${kd.ab2.name} — ${my.c2 <= 0 ? 'prêt' : Math.ceil(my.c2) + ' s'}` });
+    const ff = kd.forms ? kd.forms[my.fm || 'blob'] : kd;   // La Moisissure : les compétences changent avec la forme
+    items.push({ ready: my.c1 <= 0, text: `${ff.ab1.key} · ${ff.ab1.name} — ${my.c1 <= 0 ? 'prêt' : Math.ceil(my.c1) + ' s'}` });
+    if (ff.ab2.name !== '—') items.push({ ready: my.c2 <= 0, text: `${ff.ab2.key} · ${ff.ab2.name} — ${my.c2 <= 0 ? 'prêt' : Math.ceil(my.c2) + ' s'}` });
     for (const id of G.perks) { const p = KILLER_PERKS.find((k) => k.id === id); if (p) items.push({ ready: false, text: p.name }); }
     if (G.kt === 'slender') extra += ` · recharges −${Math.round((1 - Math.max(0.4, 1 - 0.15 * s.pg.filter(Boolean).length)) * 100)} %`;
     if (G.kt === 'herobrine') extra = `Traque : niveau ${my.sl}/5 (${my.sk} pts)` + (my.sl < 2 ? ' — attaque normale au niv. 2 (la ruée marche déjà)' : '');
     if (G.kt === 'sonic') extra = `Élan : ${Math.round(G.mom * 100)} %`;
+    if (G.kt === 'mold') { const f = kd.forms[my.fm || 'blob']; extra = `Forme : ${f.label}` + (my.fm === 'monster' ? ` (${Math.ceil(my.mt)} s)` : my.ft > 0 ? ` (${Math.ceil(my.ft)} s)` : ''); }
     if (G.kt === 'freddy') extra = my.ps ? 'Personne ne te regarde : plus rapide' : 'Un survivant te voit';
   } else {
     for (const id of G.perks) { const p = findPerk(id); if (p && isMain(p)) items.push(mainLine(p, my)); }
@@ -524,11 +548,12 @@ function playFrame(dt) {
   }
 
   // --- Déplacement ---
-  const busy = my.a === 'repair' || my.a === 'unhook' || osu.active || controls.mn;
+  const busy = my.a === 'repair' || my.a === 'unhook' || my.a === 'cleanse' || osu.active || controls.mn;
   let speed, mult = 1, forced = null;
   if (killer) {
     const kd = KILLERS[G.kt];
-    speed = kd.speed;
+    const fm = my.fm || 'blob', ff = kd.forms ? kd.forms[fm] : null;
+    speed = ff ? ff.speed : kd.speed;
     if (G.kt === 'herobrine' && my.sl >= 5) speed *= 1.28;
     if (G.kt === 'freddy' && my.ps) speed *= 1.22;
     if (my.hs > 0) speed *= 1.12;
@@ -538,13 +563,14 @@ function playFrame(dt) {
     if (my.ds > 0 && !frozen) forced = { dx: -Math.sin(controls.yaw), dz: -Math.cos(controls.yaw), speed: kd.dashSpeed || CFG.dashSpeed };
   } else {
     speed = my.s === 'downed' ? CFG.crawlSpeed : CFG.walkSpeed;
-    mult = (my.hs > 0 ? 1.4 : 1) * (my.sw > 0 ? 0.7 : 1) * (my.td > 0 ? 0.65 : 1) * (my.fe ? 1.25 : 1);
+    mult = (my.hs > 0 ? 1.4 : 1) * (my.sw > 0 ? 0.7 : 1) * (my.td > 0 ? 0.65 : 1) * (my.fe ? 1.25 : 1) * (my.ip ? MOLD.patchSlow : 1);
     if (G.dashT > 0 && !fixed) { G.dashT -= dt; forced = { ...G.dashDir, speed: G.dashSpeed }; }
   }
   const before = { x: controls.x, z: controls.z };
   const sprintSpeed = CFG.sprintSpeed * (G.perks.has('speedpot') ? 1.06 : 1) * (G.shoes ? 1.08 : 1);
   controls.update(dt, {
-    speed, sprintSpeed, mult, forced, ghost, faceMove: !killer, radius: killer ? CFG.killerRadius : undefined,
+    speed, sprintSpeed, mult, forced, ghost, faceMove: !killer, radius: killer ? (G.kt === 'mold' && my.fm === 'monster' ? 0.65 : CFG.killerRadius) : undefined,
+    noclip: killer && G.kt === 'mold' && (my.fm || 'blob') === 'blob',   // la moisissure traverse les murs
     canMove: !fixed && !busy && !frozen && !(my.fz > 0),
     canSprint: !killer && ACTIVE.has(my.s) && !fixed && !busy && !(my.mk > 0) && !(my.td > 0),
     noDrain: my.ns > 0, fleet: G.perks.has('fleet'),
@@ -612,7 +638,7 @@ function playFrame(dt) {
   if (self) self.snapTo(controls.x, controls.z, controls.bodyR);
   for (const a of G.avatars.values()) a.update(dt);
   for (const a of G.illu) a.update(dt);
-  controls.placeCamera(camera, { first: killer && !ghost, ghost, eye: killer ? KILLERS[G.kt].eye : undefined });
+  controls.placeCamera(camera, { first: killer && !ghost, ghost, eye: killer ? (KILLERS[G.kt].forms ? KILLERS[G.kt].forms[my.fm || 'blob'].eye : KILLERS[G.kt].eye) : undefined });
 
   // Lampe torche (Gardien de nuit) : projecteur devant la caméra + brume un peu réduite
   const torchOn = !!my.tc && !killer && !ghost && !(my.mk > 0);
@@ -655,7 +681,7 @@ function updateMarkers(mine, ghost) {
         if (p.i === myId || inf.killer || p.s === 'dead' || p.s === 'escaped') continue;
         const d = dist(controls.x, controls.z, p.x, p.z);
         if (p.mk > 0 && d > 7) continue;   // Masque d'animatronique : brouille les auras
-        const laugh = my.lg > 0 && d < CFG.laughRange, omen = inf.perks.has('badomen') && d < 22;
+        const laugh = my.lg > 0 && d < CFG.laughRange, omen = (inf.perks.has('badomen') && d < 22) || (G.kt === 'mold' && s.pa.some(([x, z, r]) => dist(p.x, p.z, x, z) < r));
         if (laugh || omen || p.rv > 0 || (G.noise.get(p.i) || 0) > now || (G.reveals.get(p.i) || 0) > now || (G.spots.get(p.i) || 0) > now) markers.add(p.x, p.z, omen && !laugh && !(p.rv > 0) ? 0xffa000 : inf.mark);
       }
     }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CFG, MAP } from './config.js';
+import { wireCreature } from './creatures.js';
 
 const BG = 0x06080c;
 const GEN_COLORS = [0x56627a, 0x6a6a45, 0x66507a];   // couleur de base selon le type de mini-jeu
@@ -152,6 +153,24 @@ export function buildWorld(scene) {
   const ringGeoC = new THREE.TorusGeometry(0.42, 0.09, 8, 18); ringGeoC.rotateX(Math.PI / 2);
   const cursedRings = Array.from({ length: 3 }, () => { const m = new THREE.Mesh(ringGeoC, new THREE.MeshBasicMaterial({ color: 0xffc933 })); m.visible = false; scene.add(m); return m; });
 
+  // La Moisissure : taches au sol, mini-entités, cadavres
+  const discGeo = new THREE.CircleGeometry(1, 30); discGeo.rotateX(-Math.PI / 2);
+  const patches = Array.from({ length: 8 }, () => {
+    const g = new THREE.Group();
+    const outer = new THREE.Mesh(discGeo, new THREE.MeshBasicMaterial({ color: 0x4a4a10, transparent: true, opacity: 0.78, depthWrite: false })); outer.position.y = 0.03;
+    const inner = new THREE.Mesh(discGeo, new THREE.MeshBasicMaterial({ color: 0x0b0b06, transparent: true, opacity: 0.9, depthWrite: false })); inner.position.y = 0.045;
+    g.add(outer, inner); g.userData.inner = inner; g.visible = false; scene.add(g); return g;
+  });
+  const entityPool = Array.from({ length: 6 }, () => { const g = wireCreature(); g.scale.setScalar(0.33); g.visible = false; scene.add(g); return g; });
+  const bodyMat = new THREE.MeshLambertMaterial({ color: 0x2a2a12 });
+  const corpsePool = Array.from({ length: 6 }, () => {
+    const g = new THREE.Group();
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 1.1, 8), bodyMat); b.rotation.z = Math.PI / 2; b.position.set(0, 0.3, 0);
+    const h = new THREE.Mesh(new THREE.SphereGeometry(0.21, 8, 6), bodyMat); h.position.set(-0.75, 0.3, 0);
+    g.add(b, h); g.visible = false; scene.add(g); return g;
+  });
+  const fogBase = new THREE.Color(0x06080c), fogSick = new THREE.Color(0x1d1a08), tmpCol = new THREE.Color();
+
   // Éléments dynamiques d'une manche (pages, pièces, caméras) : créés au lancement, retirés à la fin
   const paper = paperTexture(), glow = glowTexture();
   let dyn = [], pages = [], pieces = [];
@@ -207,6 +226,13 @@ export function buildWorld(scene) {
     },
     setSmokes(list) { smokes.forEach((m, i) => { const c = list[i]; m.visible = !!c; if (c) { m.position.set(c[0], c[2] * 0.45, c[1]); m.scale.setScalar(c[2]); } }); },
     setCursed(list) { cursedRings.forEach((m, i) => { const c = list[i]; m.visible = !!c; if (c) { m.position.set(c[0], 0.35, c[1]); m.rotation.y += 0.04; } }); },
+    setPatches(list) { patches.forEach((g, i) => { const c = list[i]; g.visible = !!c; if (c) { g.scale.set(c[2], 1, c[2]); const k = Math.max(0.01, 0.65 * (1 - c[3])); g.userData.inner.scale.set(k, 1, k); } if (c) g.position.set(c[0], 0, c[1]); }); },
+    setEntities(list) { entityPool.forEach((g, i) => { const c = list[i]; g.visible = !!c; if (c) { g.position.set(c[1], 0, c[2]); g.rotation.y = c[3]; } }); },
+    setCorpses(list) { corpsePool.forEach((g, i) => { const c = list[i]; g.visible = !!c; if (c) { g.position.set(c[1], 0, c[2]); g.rotation.y = (c[0] * 1.7) % 6.28; } }); },
+    setCorruption(p) {   // la brume vire au jaune malade quand la corruption monte
+      tmpCol.lerpColors(fogBase, fogSick, Math.max(0, Math.min(1, p)));
+      scene.fog.color.copy(tmpCol); scene.background.copy(tmpCol);
+    },
     setDecor(items) {   // items : [{ x, z, y?, c (couleur), s? (taille) }]
       decor.forEach((m, i) => {
         const it = items[i];
@@ -218,7 +244,7 @@ export function buildWorld(scene) {
     setPiece(i, x, y, z, vis) { const m = pieces[i]; if (m) { m.visible = vis; m.position.set(x, y, z); m.rotation.y += 0.02; } },
     reset() {
       gens.forEach((_, i) => { this.setGenDisabled(i, false); this.setGen(i, 0); this.setGenType(i, -1); this.setAlert(i, false); });
-      this.setCats([]); this.setDecor([]); this.setSmokes([]); this.setCursed([]);
+      this.setCats([]); this.setDecor([]); this.setSmokes([]); this.setCursed([]); this.setPatches([]); this.setEntities([]); this.setCorpses([]); this.setCorruption(0);
       hooks.forEach((_, i) => this.setHook(i, false));
       this.setExit(false); this.setMic(null);
       for (const o of dyn) scene.remove(o);

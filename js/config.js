@@ -184,3 +184,14 @@ export const MAP = {
   buildings, bwalls, lintels, floors, windows, furn, doors,
   walls, crates, trees, rocks, lamps, gens, hooks, exits, survivorSpawns, killerSpawn, pageSpots,
 };
+
+// La Moisissure (tueur « corruption des Backrooms ») : tout l'équilibrage est ici.
+export const MOLD = {
+  levels: [20, 45, 70],            // seuils (%) des niveaux 2, 3, 4 ; à 100 % : forme de monstre (niveau 5)
+  baseRate: 0.28, patchRate: 0.07, hookRate: 0.10,   // gain de corruption (%/s) : de base, par tache, par survivant accroché/mort
+  genDrop: 6, cleanDrop: 6, cleanTime: 5,            // les survivants la freinent : générateur fini (−6 %), tache purgée (−6 %, E maintenu 5 s)
+  patchMax: [2, 3, 4, 5, 6], patchGrow: 0.08, patchSlow: 0.88, patchGenRate: 0.6,
+  entMax: [1, 2, 3, 4, 4], entLife: 45, entSpeed: 4.6, entWander: 2.0, entCd: 3, entRange: 24,
+  posTime: { entity: 25, corpse: 35 }, posCd: 20,    // durée d'une possession / délai avant la suivante
+  monsterTime: 90, monsterResetCorr: 60,             // la forme finale dure 90 s, puis la corruption retombe à 60 %
+};
